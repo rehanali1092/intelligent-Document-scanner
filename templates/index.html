@@ -1,0 +1,180 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IntelliScan</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+  {% set items = pages|default([]) %}
+  {% macro page_row(item, index) %}
+    <li>
+      <button type="button" class="page-button" data-page="{{ index }}" aria-pressed="false" aria-controls="scan-workspace" {% if item %}title="{{ item.original_name }}"{% endif %}>
+        <img class="page-thumbnail" {% if item and item.thumbnail_url %}src="{{ item.thumbnail_url }}"{% else %}hidden{% endif %} loading="lazy" draggable="false" alt="" width="42" height="50">
+        <span class="missing-thumb" aria-hidden="true" {% if not item or item.thumbnail_url %}hidden{% endif %}>!</span>
+        <span class="page-label">
+          <span class="page-title"><span class="page-number" hidden></span><span class="page-name">{{ item.original_name.split('/')[-1] if item else '' }}</span></span>
+          <span class="page-status" data-state="{{ 'error' if item and item.error else 'review' }}">{{ 'Skipped' if item and item.error else 'Pending' }}</span>
+        </span>
+        <span class="page-grip" aria-hidden="true" title="Drag to reorder"></span>
+      </button>
+    </li>
+  {% endmacro %}
+  <main class="shell">
+    <header class="workspace-header">
+      <h1>IntelliScan</h1>
+      <div class="import-actions">
+        <form id="image-form" method="post" enctype="multipart/form-data" action="{{ url_for('index') }}">
+          <button type="button" id="scan-image" class="button primary">Scan Image</button>
+          <input id="image-input" name="image" type="file" accept=".jpg,.jpeg,.png,.bmp,.tif,.tiff,.webp" hidden required>
+        </form>
+        <div class="folder-import">
+          <button type="button" id="scan-folder" class="button" aria-expanded="false" aria-controls="folder-form">Scan Folder</button>
+          <form id="folder-form" method="post" enctype="multipart/form-data" action="{{ url_for('scan_folder') }}" hidden>
+            <label for="folder-input">Choose a folder</label>
+            <input id="folder-input" name="folder" type="file" webkitdirectory multiple required>
+          </form>
+        </div>
+      </div>
+    </header>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    <p id="import-status" class="notice" role="status" hidden></p>
+
+    <div class="workspace">
+      <aside class="panel pages-panel" aria-labelledby="pages-heading">
+        <div class="pages-heading"><h2 id="pages-heading">Pages</h2><span id="page-count" class="page-count" {% if not items %}hidden{% endif %}>{{ items|length }}</span></div>
+        <ul id="page-list" class="page-list" {% if not items %}hidden{% endif %}>
+          {% for item in items %}
+          {{ page_row(item, loop.index0) }}
+          {% endfor %}
+        </ul>
+        <p id="empty-pages" class="empty-pages" {% if items %}hidden{% endif %}>No images added</p>
+        <div class="page-actions" role="group" aria-label="Manage selected page" {% if not items %}hidden{% endif %}>
+          <button type="button" id="move-up" class="button compact" disabled>Move Up</button>
+          <button type="button" id="move-down" class="button compact" disabled>Move Down</button>
+          <button type="button" id="remove-page" class="button compact" title="Remove the selected page from this workspace" disabled>Remove</button>
+        </div>
+        <p id="page-list-status" class="sr-only" role="status"></p>
+      </aside>
+
+      <section id="scan-workspace" class="scan-workspace" aria-label="Scan workspace">
+        <header class="panel workspace-toolbar">
+          <h2 id="active-name">{{ 'Select a page' if items else 'Scan workspace' }}</h2>
+          <div class="scan-controls">
+            <label for="scan-mode">Scan mode</label>
+            <select id="scan-mode" disabled>
+              <option value="colour">Colour</option>
+              <option value="gray">Grayscale</option>
+              <option value="bw">Black &amp; white</option>
+            </select>
+            <button type="button" id="save-all-images" class="button compact" title="Save every confirmed page as a full-resolution PNG" disabled hidden>Save All Images</button>
+            <button type="button" id="export-all-pdf" class="button compact" title="Export all pages in sidebar order" disabled hidden>Export All PDF</button>
+          </div>
+        </header>
+
+        <div id="page-previews" class="preview-grid">
+          <section class="panel preview-panel" aria-labelledby="original-heading">
+            <div class="preview-heading"><h2 id="original-heading">Original Image</h2></div>
+            <div id="drop-zone" class="preview-surface">
+              <p id="original-placeholder" class="placeholder">Drop a photo here <small>JPG, PNG, BMP, TIFF or WebP</small></p>
+              <img id="compare-source" alt="Corrected scan before enhancement" hidden>
+              <svg id="corner-editor" aria-label="Page corners" aria-describedby="corner-instructions" hidden>
+                <image></image>
+                <polygon vector-effect="non-scaling-stroke"></polygon>
+              </svg>
+            </div>
+            <div class="preview-actions">
+              <button type="button" id="reset-corners" class="button compact" title="Restore the detected corners or starting guide" disabled>Reset Corners</button>
+              <button type="button" id="apply-corners" class="button compact primary" disabled>Apply Corners</button>
+              <button type="button" id="edit-corners" class="button compact" hidden>Edit Corners</button>
+            </div>
+            <p id="corner-instructions" class="sr-only">Drag the four corner points or use the arrow keys. Order the points clockwise starting at the top-left.</p>
+          </section>
+
+          <section class="panel preview-panel" aria-labelledby="preview-title">
+            <div class="preview-heading">
+              <h2 id="preview-title">Detection Preview</h2>
+              <div class="preview-toggle" role="group" aria-label="Preview type">
+                <button type="button" id="show-detection" aria-pressed="true" disabled>Detection</button>
+                <button type="button" id="show-corrected" aria-pressed="false" disabled>Corrected</button>
+                <button type="button" id="show-enhanced" aria-pressed="false" disabled>Enhanced</button>
+              </div>
+            </div>
+            <div class="preview-surface">
+              <p id="preview-placeholder" class="placeholder">No scan yet</p>
+              <img id="scan-preview" alt="" hidden>
+            </div>
+            <div class="preview-actions preview-download">
+              <div class="rotation-controls" role="group" aria-label="Page rotation">
+                <button type="button" id="rotate-left" class="button compact" title="Rotate 90 degrees counterclockwise" disabled>Rotate Left</button>
+                <button type="button" id="rotate-right" class="button compact" title="Rotate 90 degrees clockwise" disabled>Rotate Right</button>
+              </div>
+              <div class="download-controls">
+                <button type="button" id="export-page-pdf" class="button compact" hidden disabled>Export PDF</button>
+                <a id="download-scan" class="button compact" download hidden>Download PNG</a>
+              </div>
+            </div>
+            <p id="geometry-status" class="geometry-status" role="status" hidden></p>
+          </section>
+        </div>
+        <p id="page-feedback" class="page-feedback" role="status" aria-live="polite"></p>
+        <p id="export-status" class="page-feedback" role="status" hidden></p>
+        <details id="image-export-links" class="panel image-export-links" hidden>
+          <summary>Individual PNG downloads</summary>
+          <ul id="image-export-files"></ul>
+        </details>
+
+        <section class="panel corner-progress" aria-labelledby="corner-progress-heading">
+          <div class="progress-summary">
+            <div class="progress-heading">
+              <h2 id="corner-progress-heading">Corner Adjustment Progress</h2>
+              <span id="corner-progress-percent">0%</span>
+            </div>
+            <progress id="corner-progress" aria-labelledby="corner-progress-heading" max="1" value="0"></progress>
+            <p id="corner-progress-count" class="progress-count" role="status">0 of 0 pages confirmed</p>
+          </div>
+          <div class="progress-actions">
+            <button type="button" id="confirm-all" class="button compact" title="Review all detected outlines before confirming" disabled>Confirm All Corners</button>
+            <button type="button" id="enhance" class="button compact primary" aria-controls="enhancement-stage" aria-describedby="enhance-hint" disabled>Enhance Documents</button>
+            <p id="enhance-hint">Add images to begin.</p>
+            <p id="batch-confirm-status" class="progress-count" role="status" hidden></p>
+          </div>
+        </section>
+        <section id="enhancement-stage" class="panel enhancement-gallery" aria-labelledby="enhancement-heading" hidden>
+          <div class="gallery-header">
+            <div>
+              <h2 id="enhancement-heading" tabindex="-1">Enhanced Previews</h2>
+              <p id="enhancement-summary" class="progress-count" role="status"></p>
+            </div>
+            <div class="gallery-actions">
+              <button type="button" id="back-to-corners" class="button compact">Back to Corners</button>
+              <button type="button" id="compare-selected" class="button compact" disabled>Compare Page</button>
+              <button type="button" id="deselect-all" class="button compact" disabled>Deselect All</button>
+              <button type="button" id="enhance-selected" class="button compact primary" disabled>Enhance Selected (0)</button>
+            </div>
+          </div>
+          <ol id="enhanced-gallery" class="gallery-grid" aria-label="Enhanced pages in sidebar order"></ol>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <template id="page-row-template">{{ page_row(none, '') }}</template>
+  <template id="gallery-card-template">
+    <li>
+      <label class="gallery-card">
+        <span class="gallery-caption">
+          <input type="checkbox" class="gallery-select">
+          <span class="gallery-page"></span>
+          <span class="gallery-name"></span>
+          <span class="gallery-status"></span>
+        </span>
+        <img loading="lazy" alt="">
+      </label>
+    </li>
+  </template>
+  <script type="application/json" id="page-data" data-pdf-url="{{ url_for('export_scans', export_type='pdf') }}">{{ items|tojson }}</script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+
+import cv2
+import numpy as np
+
+from core.interpolation import resize_to_max_dimension
+
+
+DESKEW_TOLERANCE = 0.5
+
+
+def rectify_document(image, corners, max_pixels=20_000_000):
+    """Warp original-resolution TL, TR, BR, BL pixel centers to a rectangle."""
+    points = np.asarray(corners, dtype=np.float32)
+    if points.shape != (4, 2) or not np.isfinite(points).all():
+        raise ValueError("Four finite document corners are required.")
+    if not cv2.isContourConvex(points) or cv2.contourArea(points, oriented=True) < 1:
+        raise ValueError("Document corners do not form a usable clockwise quadrilateral.")
+    top, right, bottom, left = np.linalg.norm(np.roll(points, -1, axis=0) - points, axis=1)
+    width = int(round(max(top, bottom))) + 1
+    height = int(round(max(left, right))) + 1
+    if min(width, height) < 2 or width * height > max_pixels:
+        raise ValueError("Rectified page dimensions are outside the supported range.")
+    target = np.float32([[0, 0], [width-1, 0], [width-1, height-1], [0, height-1]])
+    transform = cv2.getPerspectiveTransform(points, target)
+    return cv2.warpPerspective(image, transform, (width, height), flags=cv2.INTER_LINEAR)
+
+
+def _as_grayscale_input(image):
+    if not isinstance(image, np.ndarray) or image.ndim not in (2, 3):
+        raise ValueError("Image must be a 2-D grayscale or 3-D colour array")
+    if image.size == 0:
+        raise ValueError("Image must not be empty")
+    if image.ndim == 2:
+        return image
+    if image.shape[2] != 3:
+        raise ValueError("Colour image must have exactly three BGR channels")
+    return None
+
+
+def grayscale_average(image):
+    """
+    Convert BGR image to grayscale using
+    the average method.
+    """
+
+    if _as_grayscale_input(image) is not None:
+        return image.copy()
+
+    # Extract individual colour channels
+    blue = image[:, :, 0].astype(np.float32)
+    green = image[:, :, 1].astype(np.float32)
+    red = image[:, :, 2].astype(np.float32)
+
+    # Calculate average intensity
+    gray = (red + green + blue) / 3
+
+    return np.rint(gray).astype(np.uint8)
+
+
+def grayscale_weighted(image):
+    """
+    Convert BGR image to grayscale using
+    the weighted luminosity method.
+    """
+
+    if _as_grayscale_input(image) is not None:
+        return image.copy()
+
+    blue = image[:, :, 0].astype(np.float32)
+    green = image[:, :, 1].astype(np.float32)
+    red = image[:, :, 2].astype(np.float32)
+
+    gray = (
+        0.299 * red
+        + 0.587 * green
+        + 0.114 * blue
+    )
+
+    return np.rint(gray).astype(np.uint8)
+
+
+def grayscale_opencv(image):
+    """
+    OpenCV grayscale conversion for comparison.
+    """
+
+    if _as_grayscale_input(image) is not None:
+        return image.copy()
+    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+
+def estimate_document_skew(image):
+    """Return the signed tilt of agreeing text or rule lines on a rectified page."""
+    gray, _ = resize_to_max_dimension(grayscale_opencv(image), 1200)
+    height, width = gray.shape
+    if min(height, width) < 32:
+        return None
+    # Ignore the page perimeter so a crop edge cannot dominate the estimate.
+    margin_x, margin_y = round(width * 0.05), round(height * 0.05)
+    interior = gray[margin_y:height - margin_y, margin_x:width - margin_x]
+    edges = cv2.Canny(cv2.GaussianBlur(interior, (3, 3), 0), 40, 120)
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 360, threshold=30,
+                            minLineLength=max(24, round(width * 0.14)),
+                            maxLineGap=max(4, round(width * 0.025)))
+    if lines is None:
+        return None
+
+    x1, y1, x2, y2 = lines.reshape(-1, 4).astype(float).T
+    dx, dy = x2 - x1, y2 - y1
+    angles = (np.degrees(np.arctan2(dy, dx)) + 90) % 180 - 90
+    near_horizontal = np.abs(angles) <= 10
+    angles = angles[near_horizontal]
+    if angles.size < 3:
+        return None
+
+    # Project each segment to the same x coordinate and merge duplicate edges on one row.
+    center_x = (interior.shape[1] - 1) / 2
+    rows = y1[near_horizontal] + (center_x - x1[near_horizontal]) * dy[near_horizontal] / dx[near_horizontal]
+    order = np.argsort(rows)
+    breaks = np.flatnonzero(np.diff(rows[order]) > 5) + 1
+    row_angles = np.array([np.median(group) for group in np.split(angles[order], breaks)])
+    median = np.median(row_angles)
+    agreeing = row_angles[np.abs(row_angles - median) <= 1]
+    if agreeing.size < max(3, int(np.ceil(0.65 * row_angles.size))):
+        return None
+    return float(np.median(agreeing))
+
+
+def deskew_document(image, max_pixels=20_000_000):
+    """Keep a deskewed page only when a second measurement passes the tolerance."""
+    before = estimate_document_skew(image)
+    report = dict(status="unverified", before_degrees=before, after_degrees=None,
+                  tolerance_degrees=DESKEW_TOLERANCE)
+    if before is None:
+        return image, {**report, "reason": "insufficient_lines"}
+    if abs(before) <= DESKEW_TOLERANCE:
+        return image, {**report, "status": "level"}
+
+    height, width = image.shape[:2]
+    center = ((width - 1) / 2, (height - 1) / 2)
+    # In image coordinates y increases downward. A positive measured tilt needs
+    # OpenCV's positive (counterclockwise) rotation to level the line.
+    transform = cv2.getRotationMatrix2D(center, before, 1)
+    cosine, sine = np.abs(transform[0, :2])
+    rotated_width = int(np.ceil(width * cosine + height * sine))
+    rotated_height = int(np.ceil(height * cosine + width * sine))
+    if rotated_width * rotated_height > max_pixels:
+        return image, {**report, "reason": "size_limit"}
+    transform[:, 2] += ((rotated_width - width) / 2, (rotated_height - height) / 2)
+    corrected = cv2.warpAffine(image, transform, (rotated_width, rotated_height),
+                               flags=cv2.INTER_LINEAR, borderValue=(255, 255, 255))
+    after = estimate_document_skew(corrected)
+    if after is None or abs(after) > DESKEW_TOLERANCE:
+        return image, {**report, "after_degrees": after, "reason": "verification_failed"}
+    return corrected, {**report, "status": "corrected", "after_degrees": after}
+
+
+def _paper_lightness(small):
+    """Estimate the paper surface on a small lightness image."""
+    radius = max(1, round(min(small.shape) / 60))
+    size = 2 * radius + 1
+    paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
+    # Smooth the background estimate without spreading a sharp shadow boundary.
+    return cv2.bilateralFilter(paper, size, 20, max(2, radius / 2))
+
+
+def _apply_lightness_gain(gray, paper, target):
+    height, width = gray.shape
+    gain = np.clip(target / np.maximum(paper.astype(np.float32), 1), 1, 2.5)
+    gain = cv2.resize(gain, (width, height), interpolation=cv2.INTER_LINEAR)
+    return np.rint(np.minimum(gray * gain, 255)).astype(np.uint8)
+
+
+def correct_page_lighting(gray):
+    """Correct broad shadows on rectified light paper without filtering the ink."""
+    if not isinstance(gray, np.ndarray) or gray.dtype != np.uint8 or gray.ndim != 2 or not gray.size:
+        raise ValueError("Expected a nonempty uint8 grayscale page.")
+    small, _ = resize_to_max_dimension(gray, 800)
+    paper = _paper_lightness(small)
+    return _apply_lightness_gain(gray, paper, float(np.percentile(paper, 95)))
+
+
+def _correct_shadow_colour(lab, small, paper, target):
+    """Match the chroma of shadowed paper to the lit paper on the same page."""
+    light, a, b = cv2.split(small)
+    shadow = np.clip((target - paper.astype(np.float32) - 5) / 18, 0, 1)
+    if shadow.max() == 0:
+        return
+
+    near_surface = np.abs(light.astype(np.int16) - paper) <= 10
+    neutral_enough = np.hypot(a.astype(np.float32) - 128, b.astype(np.float32) - 128) <= 28
+    lit = near_surface & neutral_enough & (paper >= target - 9)
+    if np.count_nonzero(lit) < max(16, light.size * 0.04):
+        return
+    reference_a, reference_b = float(np.median(a[lit])), float(np.median(b[lit]))
+    near_reference = np.hypot(a.astype(np.float32) - reference_a, b.astype(np.float32) - reference_b) <= 32
+    sample = near_surface & near_reference & (paper >= max(28, target * 0.4))
+    if np.count_nonzero(sample & (shadow >= 0.5)) < 16:
+        return
+
+    # Fill gaps from text and saturated markings before estimating the paper colour.
+    gaps = (~sample).astype(np.uint8) * 255
+    size = lab.shape[1], lab.shape[0]
+    local_a, local_b = [
+        cv2.resize(cv2.medianBlur(cv2.inpaint(channel, gaps, 3, cv2.INPAINT_NS), 9).astype(np.float32),
+                   size, interpolation=cv2.INTER_LINEAR)
+        for channel in (a, b)
+    ]
+    difference = cv2.magnitude(lab[:, :, 1].astype(np.float32) - local_a,
+                               lab[:, :, 2].astype(np.float32) - local_b)
+    weight = cv2.resize(shadow, size, interpolation=cv2.INTER_LINEAR)
+    # Fade the correction for pixels whose chroma differs from the nearby paper.
+    weight *= np.clip((30 - difference) / 16, 0, 1)
+    for channel, local, reference in ((1, local_a, reference_a), (2, local_b, reference_b)):
+        offset = np.clip(local - reference, -25, 25) * weight
+        lab[:, :, channel] = np.clip(np.rint(lab[:, :, channel] - offset), 0, 255).astype(np.uint8)
+
+
+def correct_colour_lighting(image):
+    """Correct lightness of a rectified BGR page, retaining Lab chroma channels."""
+    if not isinstance(image, np.ndarray) or image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3 or not image.size:
+        raise ValueError("Expected a nonempty uint8 BGR page.")
+    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
+    corrected = correct_page_lighting(lab[:, :, 0])
+    if np.array_equal(corrected, lab[:, :, 0]):
+        return image.copy()
+    lab[:, :, 0] = corrected
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def enhance_scan(image):
+    """Normalize paper lighting and colour, then improve detail on Lab lightness."""
+    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
+    if not np.ptp(lab[:, :, 0]):
+        return image.copy()
+    small, _ = resize_to_max_dimension(lab, 800)
+    paper = _paper_lightness(small[:, :, 0])
+    target = float(np.percentile(paper, 95))
+    lightness = _apply_lightness_gain(lab[:, :, 0], paper, target)
+    _correct_shadow_colour(lab, small, paper, target)
+    denoised = cv2.bilateralFilter(lightness, 5, 16, 2)
+    balanced = cv2.addWeighted(lightness, 0.4, denoised, 0.6, 0)
+    grid = tuple(min(8, max(1, dimension // 16)) for dimension in lightness.shape[::-1])
+    contrast = cv2.createCLAHE(clipLimit=1.5, tileGridSize=grid).apply(balanced)
+    balanced = cv2.addWeighted(balanced, 0.8, contrast, 0.2, 0)
+    soft = cv2.GaussianBlur(balanced, (0, 0), 1)
+    detail = balanced.astype(np.int16) - soft
+    # Boost edges gently and leave small high-frequency noise alone.
+    detail = np.clip(detail, -16, 16)
+    detail[np.abs(detail) <= 3] = 0
+    lab[:, :, 0] = np.clip(balanced + np.rint(detail.astype(np.float32) * 0.35), 0, 255).astype(np.uint8)
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+
+def black_white_scan(gray):
+    """Binarize an enhanced grayscale page with a local background threshold."""
+    window = min(101, max(3, (min(gray.shape) // 20) | 1))
+    local = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                  cv2.THRESH_BINARY, window, 8)
+    # Keep the interiors of solid dark strokes that are wider than the local window.
+    _, global_mask = cv2.threshold(gray, 105, 255, cv2.THRESH_BINARY)
+    return cv2.bitwise_and(local, global_mask)
+
+
+def compare_grayscale_methods(image):
+    """Return grayscale outputs and weighted-versus-OpenCV error metrics."""
+    outputs = {
+        "average": grayscale_average(image),
+        "weighted": grayscale_weighted(image),
+        "opencv": grayscale_opencv(image),
+    }
+    difference = np.abs(
+        outputs["weighted"].astype(np.int16)
+        - outputs["opencv"].astype(np.int16)
+    )
+    return {
+        "images": outputs,
+        "mean_absolute_difference": float(np.mean(difference)),
+        "maximum_absolute_difference": int(np.max(difference)),
+        "original_memory_bytes": int(image.nbytes),
+        "grayscale_memory_bytes": int(outputs["weighted"].nbytes),
+    }
+
+
+def save_grayscale_comparison(image, output_path):
+    """Save original, average, weighted, and OpenCV grayscale comparison."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    result = compare_grayscale_methods(image)
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB) if image.ndim == 3 else image
+    figure, axes = plt.subplots(2, 2, figsize=(12, 10))
+    axes[0, 0].imshow(rgb, cmap="gray" if image.ndim == 2 else None)
+    axes[0, 0].set_title("Original Image")
+    for axis, name in zip(axes.flat[1:], ("average", "weighted", "opencv")):
+        axis.imshow(result["images"][name], cmap="gray", vmin=0, vmax=255)
+        axis.set_title(f"{name.title()} Grayscale")
+    for axis in axes.flat:
+        axis.axis("off")
+    figure.tight_layout()
+    figure.savefig(output_path, dpi=150)
+    plt.close(figure)
+    return output_path

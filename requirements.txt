@@ -1,0 +1,5 @@
+numpy==2.5.5
+opencv-python==5.1.0
+matplotlib==3.11.2
+Flask>=3.0,<4.0
+reportlab==5.1.3
