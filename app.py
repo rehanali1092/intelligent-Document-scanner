@@ -24,6 +24,7 @@ from core.preprocessing import (
     enhance_scan,
     grayscale_opencv,
     rectify_document,
+    coloured_ink_support,
 )
 from utils.image_io import SUPPORTED_FORMATS, load_image, save_image
 
@@ -37,7 +38,9 @@ EXPORT_SCAN = re.compile(r"[0-9a-f]{32}_[0-9a-f]{32}_(?:manual|enhanced)\.png")
 def save_scan_modes(scan, scan_path):
     gray = grayscale_opencv(scan)
     urls = {"colour": url_for("media", folder="processed", filename=scan_path.name)}
-    for label, image in (("gray", gray), ("bw", black_white_scan(gray)), ("ink", black_ink_scan(gray))):
+    colour_ink = coloured_ink_support(scan)
+    for label, image in (("gray", gray), ("bw", black_white_scan(gray, colour_ink)),
+                         ("ink", black_ink_scan(gray, colour_ink))):
         path = scan_path.with_name(f"{scan_path.stem}_{label}.png")
         save_image(path, image, source_path=scan_path)
         urls[label] = url_for("media", folder="processed", filename=path.name)
@@ -130,6 +133,7 @@ def create_app(test_config=None):
             thumbnail_url=url_for("media", folder="processed", filename=f"thumbnails/{thumbnail_path.name}"),
             adjust_url=url_for("adjust", token=UUID(token)),
             detection_found=detection["corners"] is not None,
+            review_required=detection.get("review_required", True),
             original_name=original_name,
             scan_url=scan_url,
             scan_modes=scan_modes,

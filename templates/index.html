@@ -68,7 +68,7 @@
               <option value="colour">Colour</option>
               <option value="gray">Grayscale</option>
               <option value="bw">Black &amp; white</option>
-              <option id="black-ink-mode" value="ink">Black Ink</option>
+              <option value="ink">Black Ink</option>
             </select>
             <button type="button" id="save-all-images" class="button compact" title="Save every confirmed page as a full-resolution PNG" disabled hidden>Save All Images</button>
             <button type="button" id="export-all-pdf" class="button compact" title="Export all pages in sidebar order" disabled hidden>Export All PDF</button>
@@ -77,7 +77,14 @@
 
         <div id="page-previews" class="preview-grid">
           <section class="panel preview-panel" aria-labelledby="original-heading">
-            <div class="preview-heading"><h2 id="original-heading">Original Image</h2></div>
+            <div class="preview-heading">
+              <h2 id="original-heading">Original Image</h2>
+              <div id="corner-zoom" class="preview-toggle" role="group" aria-label="Corner editor zoom" hidden>
+                <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                <button type="button" id="zoom-fit" aria-label="Fit image">Fit</button>
+                <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+              </div>
+            </div>
             <div id="drop-zone" class="preview-surface">
               <p id="original-placeholder" class="placeholder">Drop a photo here <small>JPG, PNG, BMP, TIFF or WebP</small></p>
               <img id="compare-source" alt="Corrected scan before enhancement" hidden>
@@ -91,7 +98,7 @@
               <button type="button" id="apply-corners" class="button compact primary" disabled>Apply Corners</button>
               <button type="button" id="edit-corners" class="button compact" hidden>Edit Corners</button>
             </div>
-            <p id="corner-instructions" class="sr-only">Drag the four corner points or use the arrow keys. Order the points clockwise starting at the top-left.</p>
+            <p id="corner-instructions" class="sr-only">Drag the four corner points or use the arrow keys. Order the points clockwise starting at the top-left. Use the zoom buttons and drag the photo to pan when zoomed.</p>
           </section>
 
           <section class="panel preview-panel" aria-labelledby="preview-title">
@@ -113,6 +120,7 @@
                 <button type="button" id="rotate-right" class="button compact" title="Rotate 90 degrees clockwise" disabled>Rotate Right</button>
               </div>
               <div class="download-controls">
+                <button type="button" id="inspect-scan" class="button compact" hidden>Inspect</button>
                 <button type="button" id="export-page-pdf" class="button compact" hidden disabled>Export PDF</button>
                 <a id="download-scan" class="button compact" download hidden>Download PNG</a>
               </div>
@@ -177,5 +185,12 @@
     </li>
   </template>
   <script type="application/json" id="page-data" data-pdf-url="{{ url_for('export_scans', export_type='pdf') }}">{{ items|tojson }}</script>
+  <dialog id="scan-inspector" aria-labelledby="inspector-title">
+    <header class="inspector-header">
+      <h2 id="inspector-title">Scan detail</h2>
+      <form method="dialog"><button class="button compact">Close</button></form>
+    </header>
+    <div class="inspector-image"><img alt="Full-resolution scan"></div>
+  </dialog>
 </body>
 </html>

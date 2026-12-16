@@ -9,7 +9,7 @@ Semester project report · 16 December 2026
 
 IntelliScan is a local application that converts document photos into perspective-corrected scans. It uses OpenCV and NumPy to locate page boundaries, correct geometry, reduce uneven illumination, and render the result in colour, grayscale, binary black-and-white, or Black Ink. The browser workflow keeps the original photo available and lets the user confirm or adjust the four corners before exporting.
 
-The scanner processed all 56 images in the supplied folder. Of the 51 images with an annotated target quadrilateral, the current detector produced 31 usable crops. A fixed-threshold Canny baseline produced 3 usable crops on the same references. Mean polygon intersection over union was 0.7199 for the current detector and 0.0713 for the baseline, with zero assigned to misses. The difficult cases were overlapping sheets, curved notebooks, and photos with page edges outside the frame.
+The scanner processed all 56 images in the supplied folder. Of the 51 images with an annotated target quadrilateral, the current detector produced 32 usable crops. A fixed-threshold Canny baseline produced 3 usable crops on the same references. Mean polygon intersection over union was 0.7324 for the current detector and 0.0713 for the baseline, with zero assigned to misses. The difficult cases were overlapping sheets, curved notebooks, and photos with page edges outside the frame.
 
 ## 2. Problem and scope
 
@@ -31,7 +31,7 @@ The proposed method combines Canny responses from Lab lightness and chroma. Morp
 
 If the outline is interrupted, line-based recovery can supply missing straight sides. Foreground segmentation can supply an alternative outline for a sheet whose outline is curved or disconnected. The detector also checks whether repeated notebook ruling appears in a close-up that already fills the frame. This avoids selecting a box drawn inside the notebook as the edge of the paper.
 
-A low score or small crop can mark an outline for individual review. The visible proposal stays available as a starting point. Batch confirmation skips those pages, as well as edited outlines and pages with no usable automatic proposal. Each can still be confirmed using **Apply Corners**.
+When an initial crop may be an inner panel, an extra pass samples Lab colour inside the proposal and searches for a larger connected paper surface. An expansion must contain most of the initial proposal and agree with both the surface mask and visible edges. Expanded crops require individual review. A low score or small crop can also mark an outline for individual review. The visible proposal stays available as a starting point. Batch confirmation skips those pages, as well as edited outlines and pages with no usable automatic proposal. Each can still be confirmed using **Apply Corners**.
 
 ## 5. Perspective correction and deskew
 
@@ -61,11 +61,11 @@ Intersection over union divides the area shared by the proposed crop and the mar
 | Method | Usable | Proposal needs review | No proposal | Mean IoU |
 | --- | ---: | ---: | ---: | ---: |
 | Fixed-threshold Canny baseline | 3 | 1 | 47 | 0.0713 |
-| Current IntelliScan detector | 31 | 11 | 9 | 0.7199 |
+| Current IntelliScan detector | 32 | 10 | 9 | 0.7324 |
 
 Both methods used the same 51 reference polygons. An image with no proposal contributed zero to mean IoU. The supplied folder was used during tuning, so these figures describe this dataset and should not be treated as unseen-image accuracy.
 
-The batch-review rule flagged 8 of the 11 non-usable proposals. It also flagged 9 of the 31 usable ones, requiring an extra confirmation on those pages. Three non-usable proposals remained batch-eligible, so a user should still inspect the preview. Tests also covered corner confirmation, enhancement, all four modes, and export of a 56-page PDF and a ZIP of 56 PNG images.
+The batch-review rule flagged 7 of the 10 non-usable proposals. It also flagged 10 of the 32 usable ones, requiring an extra confirmation on those pages. Three non-usable proposals remained batch-eligible, so a user should still inspect the preview. Tests also covered corner confirmation, enhancement, all four modes, and export of a 56-page PDF and a ZIP of 56 PNG images.
 
 ## 8. Failure analysis
 

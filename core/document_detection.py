@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from core.interpolation import resize_to_max_dimension
-from core.page_boundary import foreground_boundary, recover_boundary
+from core.page_boundary import foreground_boundary, recover_boundary, recover_outer_surface
 
 
 def order_corners(points):
@@ -247,7 +247,20 @@ def detect_document_proposed(image):
         edges = foreground.pop("edges")
         foreground["corners"] = order_corners(foreground["corners"])
         best = foreground
+    if best and best["score"] < .83:
+        outer = recover_outer_surface(thumbnail, best["corners"])
+        if outer:
+            edges = outer.pop("edges")
+            outer["corners"] = order_corners(outer["corners"])
+            outer["review_required"] = True
+            best = outer
     if best:
+        coverage = cv2.contourArea(best["corners"]) / (size[0] * size[1])
+        # A geometrically plausible outline can still be a text box or one
+        # sheet in a stack. Keep it editable, but flag it for individual review.
+        best["review_required"] = bool(
+            best.get("review_required") or coverage < .45 or best["score"] < (.86 if coverage < .55 else .74)
+        )
         ratio = np.array([width / size[0], height / size[1]], dtype=np.float32)
         best["corners"] = (best["corners"] + 0.5) * ratio - 0.5
         result.update(best)

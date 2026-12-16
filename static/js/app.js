@@ -88,6 +88,16 @@ function setupWorkspace() {
   const compareSource = document.querySelector('#compare-source');
   const editCorners = document.querySelector('#edit-corners');
   const preview = document.querySelector('#scan-preview');
+  const inspect = document.querySelector('#inspect-scan');
+  const inspector = document.querySelector('#scan-inspector');
+  const inspectorImage = inspector.querySelector('img');
+  inspect.addEventListener('click', () => {
+    if (preview.hidden || !preview.src) return;
+    inspectorImage.src = preview.src;
+    inspector.showModal();
+    inspectorImage.parentElement.scrollTo(0, 0);
+  });
+  inspector.addEventListener('close', () => inspectorImage.removeAttribute('src'));
   const previewPlaceholder = document.querySelector('#preview-placeholder');
   const previewTitle = document.querySelector('#preview-title');
   const name = document.querySelector('#active-name');
@@ -149,6 +159,7 @@ function setupWorkspace() {
 
   function preparePage(page, restored = false) {
     if (page.error) return;
+    if (!Object.hasOwn(modeLabels, page.mode)) page.mode = 'colour';
     const right = page.width - 1;
     const bottom = page.height - 1;
     page.initialPoints = page.corners || [
@@ -200,6 +211,65 @@ function setupWorkspace() {
     }
   }
   const cornerNames = ['Top-left', 'Top-right', 'Bottom-right', 'Bottom-left'];
+  const zoomControls = document.querySelector('#corner-zoom');
+  const zoomIn = document.querySelector('#zoom-in');
+  const zoomOut = document.querySelector('#zoom-out');
+  const zoomFit = document.querySelector('#zoom-fit');
+  let zoom = 1;
+  let viewCenter;
+  let pan;
+
+  function updateCornerView() {
+    const page = pages[active];
+    const width = page.width / zoom;
+    const height = page.height / zoom;
+    const x = Math.min(page.width - width, Math.max(0, viewCenter.x - width / 2));
+    const y = Math.min(page.height - height, Math.max(0, viewCenter.y - height / 2));
+    viewCenter = {x: x + width / 2, y: y + height / 2};
+    editor.setAttribute('viewBox', [x - .5, y - .5, width, height].join(' '));
+    editor.classList.toggle('zoomed', zoom > 1);
+    zoomOut.disabled = zoomFit.disabled = zoom === 1;
+    zoomIn.disabled = zoom >= 4;
+    drawCorners();
+  }
+
+  function pointerInImage(event) {
+    const matrix = editor.getScreenCTM();
+    return matrix && new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  }
+
+  function setZoom(value, anchor = viewCenter) {
+    if (!anchor || editor.hasAttribute('hidden') || drag || pan) return;
+    zoom = Math.max(1, Math.min(4, value));
+    viewCenter = {x: anchor.x, y: anchor.y};
+    updateCornerView();
+  }
+
+  zoomIn.addEventListener('click', () => setZoom(zoom * Math.SQRT2));
+  zoomOut.addEventListener('click', () => setZoom(zoom / Math.SQRT2));
+  zoomFit.addEventListener('click', () => setZoom(1));
+  editor.addEventListener('dblclick', event => {
+    if (event.target === photo) setZoom(zoom * Math.SQRT2, pointerInImage(event));
+  });
+  editor.addEventListener('pointerdown', event => {
+    if (event.target !== photo || zoom === 1 || event.button !== 0) return;
+    const matrix = editor.getScreenCTM();
+    if (!matrix) return;
+    editor.setPointerCapture(event.pointerId);
+    pan = {id: event.pointerId, x: event.clientX, y: event.clientY, scale: matrix.a};
+  });
+  editor.addEventListener('pointermove', event => {
+    if (pan?.id !== event.pointerId) return;
+    viewCenter.x -= (event.clientX - pan.x) / pan.scale;
+    viewCenter.y -= (event.clientY - pan.y) / pan.scale;
+    pan.x = event.clientX;
+    pan.y = event.clientY;
+    updateCornerView();
+  });
+  editor.addEventListener('lostpointercapture', event => {
+    if (pan?.id === event.pointerId) pan = null;
+  });
+
   const handles = cornerNames.map((label, index) => {
     const handle = document.createElementNS(editor.namespaceURI, 'circle');
     handle.setAttribute('vector-effect', 'non-scaling-stroke');
@@ -215,10 +285,8 @@ function setupWorkspace() {
     });
     handle.addEventListener('pointermove', event => {
       if (drag?.page !== active || drag.pointer !== event.pointerId) return;
-      const matrix = editor.getScreenCTM();
-      if (!matrix) return;
-      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-      moveCorner(index, point.x, point.y);
+      const point = pointerInImage(event);
+      if (point) moveCorner(index, point.x, point.y);
     });
     handle.addEventListener('lostpointercapture', event => {
       if (drag?.pointer === event.pointerId) drag = null;
@@ -255,7 +323,7 @@ function setupWorkspace() {
     const status = statuses[pageIndex];
     if (page.error) return;
     if (!page.confirmed) {
-      status.textContent = page.busy ? 'Applying…' : 'Pending';
+      status.textContent = page.busy ? 'Applying…' : hasDetectedOutline(page) ? 'Pending' : 'Review corners';
       status.dataset.state = 'review';
     } else {
       const modes = enhancedModes(page);
@@ -265,7 +333,7 @@ function setupWorkspace() {
   }
 
   function hasDetectedOutline(page) {
-    return page.detection_found && page.corners && !page.correction_error
+    return page.detection_found && page.review_required === false && page.corners && !page.correction_error
       && page.points?.every(([x, y], index) => x === page.corners[index][0] && y === page.corners[index][1]);
   }
 
@@ -287,11 +355,12 @@ function setupWorkspace() {
     enhance.disabled = !ready || enhancementRunning || (!stage.hidden && enhanced === total);
     exportAllPdf.hidden = saveAllImages.hidden = total < 2;
     exportAllPdf.disabled = saveAllImages.disabled = !ready || enhancementRunning || exportRunning;
-    const detected = imported.every(index => pages[index].confirmed || hasDetectedOutline(pages[index]));
-    confirmAll.disabled = !pending || processing || enhancementRunning || !detected;
-    confirmAll.title = detected ? 'Review all detected outlines before confirming'
-      : 'Use Apply Corners on pages with missing or adjusted outlines first';
-    confirmAll.textContent = confirmingAll ? 'Confirming Corners…' : 'Confirm All Corners';
+    const batchReady = imported.filter(index => !pages[index].confirmed && hasDetectedOutline(pages[index])).length;
+    confirmAll.disabled = !batchReady || processing || enhancementRunning;
+    confirmAll.title = batchReady === pending ? 'Review the detected outlines before confirming'
+      : 'Use Apply Corners to confirm pages marked for individual review';
+    confirmAll.textContent = confirmingAll ? 'Confirming Corners…'
+      : batchReady === pending ? 'Confirm All Corners' : 'Confirm Detected Corners';
     enhance.textContent = enhancementRunning ? 'Enhancing…' : enhanced && enhanced === total ? 'View Enhanced Documents' : 'Enhance Documents';
     enhanceHint.textContent = !total ? 'Add images to begin.'
       : pending ? 'Confirm ' + pending + ' remaining ' + (pending === 1 ? 'page' : 'pages') + ' to unlock enhancement.'
@@ -307,6 +376,8 @@ function setupWorkspace() {
       || (page?.dirty ? 'Apply corners to update the corrected preview.' : '')
       || (page?.original_url && !page.detection_found && !page.confirmed
         ? 'No reliable outline found. Move the dashed guide to the paper corners, then select Apply Corners.' : '')
+      || (page?.detection_found && page.review_required !== false && !page.confirmed
+        ? 'Check that all writing is inside the outline, then select Apply Corners.' : '')
       || (page?.original_url && !page.confirmed ? 'Review the detected outline, then select Apply Corners to confirm.' : '');
     const canEdit = Boolean(page?.original_url && !page.busy && !confirmingAll);
     reset.disabled = !canEdit;
@@ -417,6 +488,7 @@ function setupWorkspace() {
       : page?.original_url && !page.detection_found ? 'Original Preview' : 'Detection Preview';
     originalTitle.textContent = comparing ? 'Corrected Scan' : 'Original Image';
     editor.toggleAttribute('hidden', comparing || !page?.original_url);
+    zoomControls.hidden = comparing || !page?.original_url;
     editor.classList.toggle('manual-guide', Boolean(page?.original_url && !page.detection_found && !page.confirmed));
     compareSource.hidden = !comparing;
     reset.hidden = apply.hidden = comparing;
@@ -429,7 +501,9 @@ function setupWorkspace() {
     showCorrected.disabled = !page?.scan_url;
     showEnhanced.disabled = !modes;
     mode.disabled = !page?.scan_modes;
-    mode.options.namedItem('black-ink-mode').disabled = !savedScanModes(page)?.ink;
+    for (const option of mode.options) {
+      option.disabled = !savedScanModes(page)?.[option.value];
+    }
     mode.value = page?.mode || 'colour';
     showDetection.setAttribute('aria-pressed', String(!corrected && !comparing));
     showCorrected.setAttribute('aria-pressed', String(corrected));
@@ -442,6 +516,7 @@ function setupWorkspace() {
     preview.alt = url ? previewTitle.textContent : '';
     download.hidden = (!corrected && !comparing) || !url;
     exportPagePdf.hidden = download.hidden;
+    inspect.hidden = download.hidden;
     exportPagePdf.disabled = !page?.confirmed || Boolean(page?.busy) || confirmingAll || exportRunning;
     if (!download.hidden) {
       const stem = page.original_name.split('/').pop().replace(/\.[^.]+$/, '');
@@ -457,6 +532,7 @@ function setupWorkspace() {
   function selectPage(index) {
     active = index;
     drag = null;
+    pan = null;
     const page = pages[active];
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     name.textContent = page ? pageLabel(page) : 'Scan workspace';
@@ -466,13 +542,14 @@ function setupWorkspace() {
     originalPlaceholder.hidden = Boolean(page?.original_url);
     originalPlaceholder.textContent = page ? 'Image unavailable' : 'Drop a photo here';
     if (page?.original_url) {
-      editor.setAttribute('viewBox', '-0.5 -0.5 ' + page.width + ' ' + page.height);
+      zoom = 1;
+      viewCenter = {x: page.width / 2, y: page.height / 2};
       photo.setAttribute('x', '-0.5');
       photo.setAttribute('y', '-0.5');
       photo.setAttribute('width', page.width);
       photo.setAttribute('height', page.height);
       photo.setAttribute('href', page.original_url);
-      drawCorners();
+      updateCornerView();
     } else {
       photo.removeAttribute('href');
     }
@@ -769,7 +846,7 @@ function setupWorkspace() {
 
   confirmAll.addEventListener('click', async () => {
     if (confirmAll.disabled) return;
-    const pending = pageOrder.filter(index => !pages[index].error && !pages[index].confirmed);
+    const pending = pageOrder.filter(index => !pages[index].confirmed && hasDetectedOutline(pages[index]));
     confirmingAll = true;
     confirmStatus.hidden = false;
     confirmStatus.textContent = 'Applying the reviewed outlines…';
@@ -787,7 +864,7 @@ function setupWorkspace() {
       const remaining = pageOrder.filter(index => !pages[index].error && !pages[index].confirmed).length;
       confirmStatus.textContent = remaining === 0 ? 'All page corners confirmed.'
         : failed ? confirmed + ' confirmed. Review the ' + failed + ' pages that could not be applied.'
-          : confirmed + ' confirmed. ' + remaining + ' still pending.';
+          : confirmed + ' confirmed. ' + remaining + ' still need corner review.';
     } finally {
       confirmingAll = false;
       updateProgress();

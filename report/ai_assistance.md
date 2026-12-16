@@ -17,3 +17,5 @@ The independent-review correction pass added regression coverage for bilinear bo
 Phase 2 assistance was used to structure classical contour-based detection, reproducible NumPy/OpenCV synthetic scenes, held-out evaluation, and manual annotation tooling. No annotations were fabricated for the existing AI-generated photographs, and no machine-learning detector was introduced.
 
 For the web app, Codex also assisted with folder uploads, contour scoring, perspective-crop previews, scan enhancement and modes, automated verification, and project documentation. Flask and Werkzeug handle local web requests and file uploads. The scanner uses classical OpenCV and NumPy operations.
+
+For the final checks, Codex assisted with the 56-image workflow test, the fixed-threshold baseline comparison, the synthetic input/output examples, and the report draft. The final application also uses ReportLab to generate PDFs. Team members should supply their own contribution statements and the provenance of the submitted photographs.

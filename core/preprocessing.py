@@ -255,17 +255,37 @@ def enhance_scan(image):
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
-def black_white_scan(gray):
-    """Binarize an enhanced grayscale page with a local background threshold."""
+def _remove_weak_specks(output, contrast):
+    """Erase compact, low-contrast islands while keeping strong punctuation."""
+    foreground = cv2.compare(output, 245, cv2.CMP_LT)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(foreground, connectivity=8)
+    diameter = max(2, min(12, round(min(output.shape) * .009)))
+    weak = ((stats[:, cv2.CC_STAT_WIDTH] <= diameter)
+            & (stats[:, cv2.CC_STAT_HEIGHT] <= diameter)
+            & (stats[:, cv2.CC_STAT_AREA] <= max(3, diameter * diameter // 2)))
+    weak[0] = False
+    strong_pixels = (foreground != 0) & (contrast >= 42)
+    strong_counts = np.bincount(labels[strong_pixels], minlength=count)
+    weak &= strong_counts < 2
+    output[weak[labels]] = 255
+    return output
+
+
+def black_white_scan(gray, colour_ink=None):
+    """Produce a binary scan with a local contrast floor and speck cleanup."""
+    softened = cv2.GaussianBlur(gray, (3, 3), .65)
+    contrast = _ink_contrast(softened)
+    sample, _ = resize_to_max_dimension(contrast, 600)
+    cutoff = int(np.clip(np.percentile(sample, 65) + 10, 12, 27))
     window = min(101, max(3, (min(gray.shape) // 20) | 1))
-    local = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+    local = cv2.adaptiveThreshold(softened, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
                                   cv2.THRESH_BINARY, window, 7)
-    # Keep the interiors of solid dark strokes that are wider than the local window.
-    small, _ = resize_to_max_dimension(gray, 400)
-    paper = _paper_lightness(small)
-    dark_limit = min(105, round(float(np.percentile(paper, 10)) * 0.57))
-    _, global_mask = cv2.threshold(gray, dark_limit, 255, cv2.THRESH_BINARY)
-    return cv2.bitwise_and(local, global_mask)
+    binary = cv2.bitwise_or(local, cv2.compare(contrast, cutoff, cv2.CMP_LT))
+    # Strong strokes can be wider than the adaptive threshold window.
+    binary = cv2.bitwise_and(binary, cv2.compare(contrast, 45, cv2.CMP_LT))
+    if colour_ink is not None:
+        binary = _clean_coloured_paper(binary, contrast, colour_ink)
+    return _remove_weak_specks(binary, contrast)
 
 
 def _ruling_pattern(mask):
@@ -325,8 +345,8 @@ def _lighten_ruling(strength, noise_floor):
     return np.ascontiguousarray(cleaned.T) if transposed else cleaned
 
 
-def black_ink_scan(gray):
-    """Render photographed ink on white paper using local background contrast."""
+def _ink_contrast(gray):
+    """Estimate stroke darkness relative to the surrounding paper."""
     # A closing at native resolution protects thin pen strokes and also
     # tracks hard shadow boundaries that a reduced image can blur.
     short_side = min(gray.shape)
@@ -342,12 +362,46 @@ def black_ink_scan(gray):
     smoothed = cv2.GaussianBlur(contrast, (3, 3), 0.65)
     # A stronger stroke may be just one pixel wide. Keep its core while
     # attenuating small variations in JPEG blocks and textured paper.
-    strength = cv2.addWeighted(contrast, .72, smoothed, .28, 0)
+    return cv2.addWeighted(contrast, .72, smoothed, .28, 0)
+
+
+def black_ink_scan(gray, colour_ink=None):
+    """Render photographed ink on white paper using local background contrast."""
+    strength = _ink_contrast(gray)
     sample, _ = resize_to_max_dimension(strength, 600)
-    noise_floor = int(np.clip(np.percentile(sample, 60) + 5, 6, 24))
+    noise_floor = int(np.clip(np.percentile(sample, 65) + 8, 9, 26))
     lookup = np.clip((np.arange(256, dtype=np.float32) - noise_floor) / 48, 0, 1)
     lookup = np.rint(255 * (1 - lookup)).astype(np.uint8)
-    return cv2.LUT(_lighten_ruling(strength, noise_floor), lookup)
+    output = cv2.LUT(_lighten_ruling(strength, noise_floor), lookup)
+    if colour_ink is not None:
+        output = _clean_coloured_paper(output, strength, colour_ink)
+    return _remove_weak_specks(output, strength)
+
+
+def coloured_ink_support(image):
+    """Find locally saturated strokes that can guide background cleanup."""
+    _, red_green, blue_yellow = cv2.split(cv2.cvtColor(image, cv2.COLOR_BGR2LAB))
+    window = max(5, min(31, round(min(blue_yellow.shape) / 45) | 1))
+    blue = cv2.subtract(cv2.medianBlur(blue_yellow, window), blue_yellow)
+    red = cv2.subtract(red_green, cv2.medianBlur(red_green, window))
+    colour = cv2.max(blue, red)
+    if np.count_nonzero(colour >= 12) < max(16, colour.size * .002):
+        return None
+
+    mask = cv2.compare(colour, 5, cv2.CMP_GE)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    strong = np.bincount(labels[colour >= 12], minlength=count)
+    keep = (strong >= 2) & (stats[:, cv2.CC_STAT_AREA] >= 5)
+    keep[0] = False
+    return keep[labels]
+
+
+def _clean_coloured_paper(output, contrast, colour_ink):
+    nearby = cv2.dilate(colour_ink.astype(np.uint8), np.ones((3, 3), np.uint8)) != 0
+    # Keep strong neutral strokes and pixels adjacent to confirmed colour ink.
+    output[(~nearby) & (contrast < 84)] = 255
+    output[colour_ink & (contrast >= 8)] = 0
+    return output
 
 
 def compare_grayscale_methods(image):

@@ -435,3 +435,92 @@ def foreground_boundary(image, prior=None, confidence=0):
         if fit < old_fit + improvement or (confidence >= .80 and not different_background):
             return None
     return _boundary_result(quad, fit, cv2.Canny(mask, 30, 90), image.shape, scale)
+
+
+def recover_outer_surface(image, prior):
+    """Expand a plausible inner crop when a larger paper surface surrounds it."""
+    small, scale = resize_to_max_dimension(image, 420)
+    height, width = small.shape[:2]
+    short = min(height, width)
+    if short < 50:
+        return None
+
+    scale = np.asarray(scale, dtype=np.float32)
+    previous = ((prior + .5) * scale - .5).astype(np.float32)
+    previous_area = cv2.contourArea(previous)
+    image_area = height * width
+    if not .19 * image_area <= previous_area < .66 * image_area:
+        return None
+
+    lab_image = cv2.cvtColor(cv2.GaussianBlur(small, (5, 5), 0), cv2.COLOR_BGR2LAB)
+    light, a, b = cv2.split(lab_image)
+    edges = cv2.Canny(light, 8, 25, L2gradient=True)
+    for channel in (a, b):
+        edges |= cv2.Canny(channel, 7, 21, L2gradient=True)
+    edge_distance = cv2.distanceTransform(cv2.bitwise_not(edges), cv2.DIST_L2, 3)
+    lab = lab_image.astype(np.float32)
+
+    # Compare Lab to a paper sample from within the initial proposal.
+    # Chroma is weighted more than lightness so shadows can stay connected.
+    center = previous.mean(axis=0)
+    center_x, center_y = np.rint(center).astype(int)
+    radius = max(4, round(short * .055))
+    patch = lab[max(0, center_y - radius):center_y + radius,
+                max(0, center_x - radius):center_x + radius]
+    reference = np.median(patch, axis=(0, 1))
+    colour_distance = np.linalg.norm((lab - reference) * [.45, 1.25, 1.25], axis=2)
+    close_size = max(5, round(short * .075) | 1)
+    closing = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_size, close_size))
+    opening = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    point = tuple(map(float, center))
+    best = None
+    best_rank = 0.0
+    best_border = 0.0
+    for threshold in (9, 14, 20, 28):
+        mask = cv2.compare(colour_distance, threshold, cv2.CMP_LE)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, closing)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, opening)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
+            if cv2.pointPolygonTest(contour, point, False) < 0:
+                continue
+            area = cv2.contourArea(contour)
+            if not .12 * image_area < area < .96 * image_area:
+                continue
+            hull = cv2.convexHull(contour, clockwise=False)
+            if area < .78 * cv2.contourArea(hull):
+                continue
+
+            paper = np.zeros_like(mask)
+            cv2.drawContours(paper, [contour], -1, 255, cv2.FILLED)
+            perimeter = cv2.arcLength(hull, True)
+            for tolerance in (.012, .018, .028, .04, .055, .07):
+                quad = cv2.approxPolyDP(hull, tolerance * perimeter, True).reshape(-1, 2)
+                if len(quad) != 4:
+                    continue
+                fitted = quad.astype(np.float32)
+                fitted_area = cv2.contourArea(fitted)
+                if not 1.15 * previous_area <= fitted_area <= 2.5 * previous_area:
+                    continue
+                intersection, _ = cv2.intersectConvexConvex(previous, fitted)
+                if intersection < .91 * previous_area:
+                    continue
+                border = _border_fit(fitted, lab, edge_distance, min_visible=2)
+                if border < .70:
+                    continue
+
+                region = np.zeros_like(mask)
+                cv2.fillConvexPoly(region, quad, 255)
+                agreement = np.count_nonzero(paper & region) / np.count_nonzero(paper | region)
+                if agreement < .95:
+                    continue
+
+                # With comparable surface support, keep the larger crop.
+                rank = .26 * border + .30 * agreement + .44 * fitted_area / image_area
+                if rank > best_rank:
+                    best = fitted
+                    best_border = border
+                    best_rank = rank
+    if best is None:
+        return None
+    return _boundary_result(best, best_border, edges, image.shape, scale)
