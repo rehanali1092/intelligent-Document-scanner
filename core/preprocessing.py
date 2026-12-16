@@ -268,6 +268,63 @@ def black_white_scan(gray):
     return cv2.bitwise_and(local, global_mask)
 
 
+def _ruling_pattern(mask):
+    """Estimate a repeated direction and count strong crossings for a table."""
+    height, width = mask.shape
+    segments = cv2.HoughLinesP(mask, 1, np.pi / 360, max(12, round(width * .10)),
+                               minLineLength=max(20, round(width * .23)),
+                               maxLineGap=max(3, round(width * .04)))
+    if segments is None:
+        return 0, 0.0, 0
+    x1, y1, x2, y2 = segments.reshape(-1, 4).T.astype(float)
+    dx, dy = x2 - x1, y2 - y1
+    aligned = (np.abs(dx) > width * .20) & (np.abs(dy) <= np.abs(dx) * .21)
+    if not aligned.any():
+        return 0, 0.0, 0
+    slopes = dy[aligned] / dx[aligned]
+    rows = y1[aligned] + (width / 2 - x1[aligned]) * slopes
+    order = np.argsort(rows)
+    groups = np.split(order, np.flatnonzero(np.diff(rows[order]) > max(3, height * .012)) + 1)
+    levels = np.array([np.median(rows[group]) for group in groups])
+    spacing = np.diff(levels) / height
+    span = np.ptp(levels) / height
+    regular = len(spacing) > 0 and np.mean((spacing >= .015) & (spacing <= .09)) >= .58
+    slope = float(np.median([np.median(slopes[group]) for group in groups]))
+    long_crossings = sum(np.max(np.abs(dx[aligned][group])) >= width * .58 for group in groups)
+    return len(groups) if span >= .48 and regular else 0, slope, long_crossings if span >= .38 else 0
+
+
+def _lighten_ruling(strength, noise_floor):
+    small, _ = resize_to_max_dimension(strength, 800)
+    if min(small.shape) < 40:
+        return strength
+    mask = cv2.compare(small, max(8, noise_floor), cv2.CMP_GE)
+    horizontal = _ruling_pattern(mask)
+    vertical = _ruling_pattern(np.ascontiguousarray(mask.T))
+    transposed = vertical[0] > horizontal[0]
+    along, across = (vertical, horizontal) if transposed else (horizontal, vertical)
+    count, slope, _ = along
+    if count < 8 or across[2] >= max(4, round(along[2] * .38)):
+        return strength
+
+    working = np.ascontiguousarray(strength.T) if transposed else strength
+    length = max(9, min(151, round(working.shape[1] * .075)) | 1)
+    offsets = np.unique(np.rint((slope + np.linspace(-.10, .10, 5)) * (length // 2)).astype(int))
+    ruling = np.zeros_like(working)
+    for offset in offsets:
+        margin = abs(offset)
+        kernel = np.zeros((2 * margin + 1, length), np.uint8)
+        cv2.line(kernel, (0, margin - offset), (length - 1, margin + offset), 1, 1)
+        estimate = cv2.morphologyEx(working, cv2.MORPH_OPEN, kernel)
+        cv2.max(ruling, estimate, dst=ruling)
+
+    # A long, repeated stroke contributes a baseline. Subtract a bounded
+    # share so stronger writing at intersections remains visible.
+    reduction = cv2.min(cv2.convertScaleAbs(ruling, alpha=.70), 36)
+    cleaned = cv2.subtract(working, reduction)
+    return np.ascontiguousarray(cleaned.T) if transposed else cleaned
+
+
 def black_ink_scan(gray):
     """Render photographed ink on white paper using local background contrast."""
     # A closing at native resolution protects thin pen strokes and also
@@ -290,7 +347,7 @@ def black_ink_scan(gray):
     noise_floor = int(np.clip(np.percentile(sample, 60) + 5, 6, 24))
     lookup = np.clip((np.arange(256, dtype=np.float32) - noise_floor) / 48, 0, 1)
     lookup = np.rint(255 * (1 - lookup)).astype(np.uint8)
-    return cv2.LUT(strength, lookup)
+    return cv2.LUT(_lighten_ruling(strength, noise_floor), lookup)
 
 
 def compare_grayscale_methods(image):

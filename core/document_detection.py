@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 
 from core.interpolation import resize_to_max_dimension
-from core.page_boundary import recover_boundary
+from core.page_boundary import foreground_boundary, recover_boundary
 
 
 def order_corners(points):
@@ -241,8 +241,12 @@ def detect_document_proposed(image):
         best = recovered
     if best and cv2.contourArea(best["corners"]) < .19 * size[0] * size[1] and best["score"] < .80:
         # A small, weak quadrilateral is often a diagram, text box or fold.
-        # Leave the full photo visible for manual corner placement.
         best = {}
+    foreground = foreground_boundary(thumbnail, best.get("corners"), best.get("score", 0))
+    if foreground:
+        edges = foreground.pop("edges")
+        foreground["corners"] = order_corners(foreground["corners"])
+        best = foreground
     if best:
         ratio = np.array([width / size[0], height / size[1]], dtype=np.float32)
         best["corners"] = (best["corners"] + 0.5) * ratio - 0.5
