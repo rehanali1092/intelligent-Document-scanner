@@ -1,57 +1,57 @@
-Image,Filename,Original detector,Tuned detector,Visual finding,Corners used for workflow test,Deskew,Correction enhancement and scan modes
-1,1_4cb9be0a54bf42f97145664c29ea8264.jpg,over 3-second test limit,needs corner adjustment,Curved book page; crop cuts off outer edge.,manual review crop,unverified,pass
-2,EI27e.jpg,over 3-second test limit,usable by visual review,Close crop on a notebook; outline follows the visible page.,manual review crop,unverified,pass
-3,Example-papers-printed-with-visual-codes-on-each-corner-of-the-page-and-a-command-bar-at.webp,over 3-second test limit,no proposal,Stack of sheets with overlapping corners and a clipped top page.,manual review crop,unverified,pass
-4,HealthForm.png,over 3-second test limit,no proposal,Already fills the image; no separate outside border.,manual review crop,level,pass
-5,images (1).jpeg,needs corner adjustment,usable by visual review,Upper page is usable; the open spread needs separate crops.,detected crop,unverified,pass
-6,images (10).jpeg,usable by visual review,usable by visual review,Outline follows the photographed document or spread; watermark and compression remain.,detected crop,unverified,pass
-7,images (11).jpeg,over 3-second test limit,no proposal,Frame-filling textured close-up; no complete paper outline.,manual review crop,unverified,pass
-8,images (12).jpeg,over 3-second test limit,needs corner adjustment,Multiple overlapping pages; proposal encloses the collage.,manual review crop,unverified,pass
-9,images (13).jpeg,usable by visual review,usable by visual review,Blue sheet on wood; faint print remains difficult in B&W.,detected crop,level,pass
-10,images (14).jpeg,over 3-second test limit,no proposal,Overlapping pale pages on a pale background.,manual review crop,level,pass
-11,images (15).jpeg,no proposal,needs corner adjustment,Open notebook; proposal clips the upper page corners.,manual review crop,level,pass
-12,images (16).jpeg,usable by visual review,usable by visual review,Flat trapezoid; proposal follows all four sides.,detected crop,level,pass
-13,images (17).jpeg,needs corner adjustment,needs corner adjustment,Proposal selects the printed text block inside an open book.,manual review crop,unverified,pass
-14,images (18).jpeg,over 3-second test limit,usable by visual review,Proposal follows the perimeter of the top sheet closely.,detected crop,corrected,pass
-15,images (19).jpeg,over 3-second test limit,needs corner adjustment,Proposal crosses overlapping sheets rather than isolating one.,manual review crop,unverified,pass
-16,images (2).jpeg,usable by visual review,usable by visual review,Proposal follows the visible right-hand notebook page.,detected crop,unverified,pass
-17,images (20).jpeg,over 3-second test limit,no proposal,Image cuts off the paper at the top and bottom.,manual review crop,level,pass
-18,images (21).jpeg,needs corner adjustment,usable by visual review,Proposal follows the outside of the illustrated page.,detected crop,unverified,pass
-19,images (22).jpeg,needs corner adjustment,needs corner adjustment,Fold boundaries produce a crop of the central panel.,manual review crop,unverified,pass
-20,images (23).jpeg,needs corner adjustment,needs corner adjustment,A fold and cast shadow create a small false contour.,manual review crop,unverified,pass
-21,images (24).jpeg,usable by visual review,usable by visual review,Proposal follows the worksheet perimeter.,detected crop,level,pass
-22,images (3).jpeg,over 3-second test limit,no proposal,Book gutter and page curl obscure the complete outline.,manual review crop,unverified,pass
-23,images (4).jpeg,over 3-second test limit,no proposal,Several overlapping letters with no clear four-corner target.,manual review crop,unverified,pass
-24,images (5).jpeg,needs corner adjustment,needs corner adjustment,Hand and stacked papers obscure a corner; proposal clips one side.,manual review crop,unverified,pass
-25,images (6).jpeg,usable by visual review,needs corner adjustment,Proposal selects the top stack rather than the foreground page.,detected crop,unverified,pass
-26,images (7).jpeg,usable by visual review,usable by visual review,Usable crop of irregular parchment; texture remains in B&W.,detected crop,unverified,pass
-27,images (8).jpeg,over 3-second test limit,no proposal,Frame-filling textured close-up; no complete paper outline.,manual review crop,unverified,pass
-28,images (9).jpeg,over 3-second test limit,usable by visual review,Proposal follows the handwritten sheet; ruled lines remain in B&W.,detected crop,level,pass
-29,images.jpeg,usable by visual review,needs corner adjustment,Proposal cuts into the upper and lower page margins.,detected crop,unverified,pass
-30,nsGIo.jpg,no proposal,usable by visual review,Proposal follows the visible invoice; bottom edge is clipped in source.,detected crop,unverified,pass
-31,WhatsApp Image 2026-12-16 at 5.48.27 PM (1).jpeg,no proposal,usable by visual review,Usable outline of a page with a strong cast shadow.,detected crop,unverified,pass
-32,WhatsApp Image 2026-12-16 at 5.48.27 PM.jpeg,over 3-second test limit,needs corner adjustment,Proposal overshoots the bottom corner on the folded hand-held page.,manual review crop,level,pass
-33,WhatsApp Image 2026-12-16 at 5.48.28 PM.jpeg,no proposal,needs corner adjustment,Proposal cuts into the right margin next to the laptop screen.,detected crop,unverified,pass
-34,WhatsApp Image 2026-12-16 at 5.48.30 PM.jpeg,over 3-second test limit,no proposal,Curled lower edge and laptop background break the outline.,manual review crop,unverified,pass
-35,WhatsApp Image 2026-12-16 at 5.48.31 PM.jpeg,no proposal,usable by visual review,Usable outline of the printed sheet beside the laptop.,detected crop,level,pass
-36,WhatsApp Image 2026-12-16 at 5.48.33 PM.jpeg,needs corner adjustment,no proposal,Strongly curled form; page border merges with nearby material.,manual review crop,unverified,pass
-37,WhatsApp Image 2026-12-16 at 5.48.35 PM.jpeg,over 3-second test limit,no proposal,Folded top and tight margins prevent a reliable quadrilateral.,manual review crop,unverified,pass
-38,WhatsApp Image 2026-12-16 at 5.48.37 PM.jpeg,no proposal,usable by visual review,Usable outline despite coloured paper and hard shadow.,detected crop,corrected,pass
-39,WhatsApp Image 2026-12-16 at 5.48.39 PM.jpeg,over 3-second test limit,needs corner adjustment,Proposal cuts off the bottom of the notebook at an internal boundary.,manual review crop,unverified,pass
-40,WhatsApp Image 2026-12-16 at 5.48.40 PM.jpeg,over 3-second test limit,no proposal,Sheet fills the frame horizontally with weak outer edge evidence.,manual review crop,level,pass
-41,WhatsApp Image 2026-12-16 at 5.48.43 PM.jpeg,over 3-second test limit,usable by visual review,Usable outline of the visible sheet; slight border clutter.,detected crop,level,pass
-42,WhatsApp Image 2026-12-16 at 5.48.46 PM.jpeg,over 3-second test limit,needs corner adjustment,Proposal cuts through the lower-left area of the page.,detected crop,unverified,pass
-43,WhatsApp Image 2026-12-16 at 5.48.47 PM.jpeg,over 3-second test limit,no proposal,"Tight framing, a hand, and low edge contrast.",manual review crop,unverified,pass
-44,WhatsApp Image 2026-12-16 at 5.48.48 PM.jpeg,no proposal,needs corner adjustment,Proposal selects a patch of notebook ruling rather than the page.,manual review crop,unverified,pass
-45,WhatsApp Image 2026-12-16 at 5.48.49 PM.jpeg,usable by visual review,usable by visual review,Proposal closely follows the spiral notebook.,detected crop,level,pass
-46,WhatsApp Image 2026-12-16 at 5.48.52 PM (1).jpeg,no proposal,needs corner adjustment,Proposal follows an internal line and loses upper content.,manual review crop,unverified,pass
-47,WhatsApp Image 2026-12-16 at 5.48.52 PM.jpeg,no proposal,no proposal,Open notebook with a clipped page and curved outer edge.,manual review crop,unverified,pass
-48,WhatsApp Image 2026-12-16 at 5.48.54 PM.jpeg,usable by visual review,usable by visual review,Proposal isolates the book cover; other sheets remain in the scene.,detected crop,unverified,pass
-49,WhatsApp Image 2026-12-16 at 5.48.56 PM (1).jpeg,no proposal,needs corner adjustment,Proposal selects part of the handwritten diagram on a frame-filling page.,manual review crop,unverified,pass
-50,WhatsApp Image 2026-12-16 at 5.48.56 PM.jpeg,no proposal,usable by visual review,Usable crop of the visible notebook page; right gutter shows curvature.,detected crop,corrected,pass
-51,WhatsApp Image 2026-12-16 at 5.48.58 PM.jpeg,over 3-second test limit,usable by visual review,Proposal follows the notebook perimeter; spiral binding is visible.,detected crop,corrected,pass
-52,WhatsApp Image 2026-12-16 at 5.48.59 PM.jpeg,needs corner adjustment,no proposal,Gutter and frame crop leave weak edge evidence.,manual review crop,unverified,pass
-53,WhatsApp Image 2026-12-16 at 5.49.00 PM (1).jpeg,no proposal,needs corner adjustment,Proposal follows a hard shadow and loses lower-left content.,manual review crop,unverified,pass
-54,WhatsApp Image 2026-12-16 at 5.49.00 PM (2).jpeg,needs corner adjustment,needs corner adjustment,Proposal trims the upper margin on a curved notebook page.,manual review crop,unverified,pass
-55,WhatsApp Image 2026-12-16 at 5.49.00 PM.jpeg,no proposal,needs corner adjustment,Proposal includes part of the facing page across the curved gutter.,manual review crop,unverified,pass
-56,wj6c1da13tjh1.jpeg,needs corner adjustment,usable by visual review,Usable outline of the dark sheet; dense overwritten ink remains difficult.,detected crop,unverified,pass
+Image,Filename,Original detector,Prior tuned detector,Tuned detector,Visual finding,Corners used for workflow test,Deskew,Correction enhancement and scan modes
+1,1_4cb9be0a54bf42f97145664c29ea8264.jpg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Curved book page; crop cuts off outer edge.,manual review crop,unverified,pass
+2,EI27e.jpg,over 3-second test limit,usable by visual review,usable by visual review,Close crop on a notebook; outline follows the visible page.,manual review crop,unverified,pass
+3,Example-papers-printed-with-visual-codes-on-each-corner-of-the-page-and-a-command-bar-at.webp,over 3-second test limit,no proposal,no proposal,Overlapping pale sheets do not yield a reliable top-sheet outline. Confirm a manual crop.,manual review crop,unverified,pass
+4,HealthForm.png,over 3-second test limit,no proposal,no proposal,Already fills the image; no separate outside border.,manual review crop,level,pass
+5,images (1).jpeg,needs corner adjustment,usable by visual review,usable by visual review,Upper page is usable; the open spread needs separate crops.,detected crop,unverified,pass
+6,images (10).jpeg,usable by visual review,usable by visual review,usable by visual review,Outline follows the photographed document or spread; watermark and compression remain.,detected crop,unverified,pass
+7,images (11).jpeg,over 3-second test limit,no proposal,no proposal,Frame-filling textured close-up; no complete paper outline.,manual review crop,unverified,pass
+8,images (12).jpeg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Multiple overlapping pages; proposal encloses the collage.,manual review crop,unverified,pass
+9,images (13).jpeg,usable by visual review,usable by visual review,usable by visual review,Blue sheet on wood; faint print remains difficult in B&W.,detected crop,level,pass
+10,images (14).jpeg,over 3-second test limit,no proposal,no proposal,Overlapping pale pages on a pale background.,manual review crop,level,pass
+11,images (15).jpeg,no proposal,needs corner adjustment,usable by visual review,The expanded crop follows the open notebook and includes the upper handwriting. The gutter and pen remain visible.,manual review crop,level,pass
+12,images (16).jpeg,usable by visual review,usable by visual review,usable by visual review,Flat trapezoid; proposal follows all four sides.,detected crop,level,pass
+13,images (17).jpeg,needs corner adjustment,needs corner adjustment,needs corner adjustment,The recovered polygon includes the right-hand text but crosses the facing sheet.,manual review crop,unverified,pass
+14,images (18).jpeg,over 3-second test limit,usable by visual review,usable by visual review,Proposal follows the perimeter of the top sheet closely.,detected crop,corrected,pass
+15,images (19).jpeg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Proposal crosses overlapping sheets rather than isolating one.,manual review crop,unverified,pass
+16,images (2).jpeg,usable by visual review,usable by visual review,usable by visual review,Proposal follows the visible right-hand notebook page.,detected crop,level,pass
+17,images (20).jpeg,over 3-second test limit,no proposal,no proposal,Image cuts off the paper at the top and bottom.,manual review crop,level,pass
+18,images (21).jpeg,needs corner adjustment,usable by visual review,usable by visual review,Proposal follows the outside of the illustrated page.,detected crop,unverified,pass
+19,images (22).jpeg,needs corner adjustment,needs corner adjustment,needs corner adjustment,Fold boundaries produce a crop of the central panel.,manual review crop,unverified,pass
+20,images (23).jpeg,needs corner adjustment,needs corner adjustment,needs corner adjustment,A fold and cast shadow create a small false contour.,manual review crop,unverified,pass
+21,images (24).jpeg,usable by visual review,usable by visual review,usable by visual review,Proposal follows the worksheet perimeter.,detected crop,level,pass
+22,images (3).jpeg,over 3-second test limit,no proposal,usable by visual review,Recovered the outer index-page edges across the gutter shadow. The crop follows the visible page.,detected crop,level,pass
+23,images (4).jpeg,over 3-second test limit,no proposal,no proposal,Several overlapping letters with no clear four-corner target.,manual review crop,unverified,pass
+24,images (5).jpeg,needs corner adjustment,needs corner adjustment,needs corner adjustment,Hand and stacked papers obscure a corner; proposal clips one side.,manual review crop,unverified,pass
+25,images (6).jpeg,usable by visual review,needs corner adjustment,needs corner adjustment,Proposal selects the top stack rather than the foreground page.,detected crop,unverified,pass
+26,images (7).jpeg,usable by visual review,usable by visual review,usable by visual review,Usable crop of irregular parchment; texture remains in B&W.,detected crop,unverified,pass
+27,images (8).jpeg,over 3-second test limit,no proposal,no proposal,Frame-filling textured close-up; no complete paper outline.,manual review crop,unverified,pass
+28,images (9).jpeg,over 3-second test limit,usable by visual review,usable by visual review,Proposal follows the handwritten sheet; ruled lines remain in B&W.,detected crop,level,pass
+29,images.jpeg,usable by visual review,needs corner adjustment,needs corner adjustment,Proposal cuts into the upper and lower page margins.,detected crop,unverified,pass
+30,nsGIo.jpg,no proposal,usable by visual review,usable by visual review,Proposal follows the visible invoice; bottom edge is clipped in source.,detected crop,unverified,pass
+31,WhatsApp Image 2026-12-16 at 5.48.27 PM (1).jpeg,no proposal,usable by visual review,usable by visual review,Usable outline of a page with a strong cast shadow.,detected crop,unverified,pass
+32,WhatsApp Image 2026-12-16 at 5.48.27 PM.jpeg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Proposal overshoots the bottom corner on the folded hand-held page.,manual review crop,level,pass
+33,WhatsApp Image 2026-12-16 at 5.48.28 PM.jpeg,no proposal,needs corner adjustment,usable by visual review,Extended the shadowed right side to the visible image edge and preserved the adjacent page edges.,detected crop,unverified,pass
+34,WhatsApp Image 2026-12-16 at 5.48.30 PM.jpeg,over 3-second test limit,no proposal,no proposal,Curled lower edge and laptop background break the outline.,manual review crop,unverified,pass
+35,WhatsApp Image 2026-12-16 at 5.48.31 PM.jpeg,no proposal,usable by visual review,usable by visual review,Aligned the crop more closely to the top and bottom of the printed sheet.,detected crop,corrected,pass
+36,WhatsApp Image 2026-12-16 at 5.48.33 PM.jpeg,needs corner adjustment,no proposal,no proposal,Strongly curled form; page border merges with nearby material.,manual review crop,unverified,pass
+37,WhatsApp Image 2026-12-16 at 5.48.35 PM.jpeg,over 3-second test limit,no proposal,no proposal,Folded top and tight margins prevent a reliable quadrilateral.,manual review crop,unverified,pass
+38,WhatsApp Image 2026-12-16 at 5.48.37 PM.jpeg,no proposal,usable by visual review,usable by visual review,Usable outline despite coloured paper and hard shadow.,detected crop,corrected,pass
+39,WhatsApp Image 2026-12-16 at 5.48.39 PM.jpeg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Proposal cuts off the bottom of the notebook at an internal boundary.,manual review crop,unverified,pass
+40,WhatsApp Image 2026-12-16 at 5.48.40 PM.jpeg,over 3-second test limit,no proposal,no proposal,Sheet fills the frame horizontally with weak outer edge evidence.,manual review crop,level,pass
+41,WhatsApp Image 2026-12-16 at 5.48.43 PM.jpeg,over 3-second test limit,usable by visual review,usable by visual review,Usable outline of the visible sheet; slight border clutter.,detected crop,level,pass
+42,WhatsApp Image 2026-12-16 at 5.48.46 PM.jpeg,over 3-second test limit,needs corner adjustment,needs corner adjustment,Proposal cuts through the lower-left area of the page.,detected crop,unverified,pass
+43,WhatsApp Image 2026-12-16 at 5.48.47 PM.jpeg,over 3-second test limit,no proposal,usable by visual review,Recovered a usable outline around the visible notebook page. A hand covers part of the bottom edge.,manual review crop,unverified,pass
+44,WhatsApp Image 2026-12-16 at 5.48.48 PM.jpeg,no proposal,needs corner adjustment,needs corner adjustment,Proposal selects a patch of notebook ruling rather than the page.,manual review crop,unverified,pass
+45,WhatsApp Image 2026-12-16 at 5.48.49 PM.jpeg,usable by visual review,usable by visual review,usable by visual review,Proposal closely follows the spiral notebook.,detected crop,level,pass
+46,WhatsApp Image 2026-12-16 at 5.48.52 PM (1).jpeg,no proposal,needs corner adjustment,needs corner adjustment,Proposal follows an internal line and loses upper content.,manual review crop,unverified,pass
+47,WhatsApp Image 2026-12-16 at 5.48.52 PM.jpeg,no proposal,no proposal,no proposal,Open notebook with a clipped page and curved outer edge.,manual review crop,unverified,pass
+48,WhatsApp Image 2026-12-16 at 5.48.54 PM.jpeg,usable by visual review,usable by visual review,usable by visual review,Proposal isolates the book cover; other sheets remain in the scene.,detected crop,unverified,pass
+49,WhatsApp Image 2026-12-16 at 5.48.56 PM (1).jpeg,no proposal,needs corner adjustment,needs corner adjustment,Proposal selects part of the handwritten diagram on a frame-filling page.,manual review crop,unverified,pass
+50,WhatsApp Image 2026-12-16 at 5.48.56 PM.jpeg,no proposal,usable by visual review,usable by visual review,Aligned the bottom edge closer to the paper above the keyboard while retaining the drawing.,detected crop,corrected,pass
+51,WhatsApp Image 2026-12-16 at 5.48.58 PM.jpeg,over 3-second test limit,usable by visual review,usable by visual review,Proposal follows the notebook perimeter; spiral binding is visible.,detected crop,corrected,pass
+52,WhatsApp Image 2026-12-16 at 5.48.59 PM.jpeg,needs corner adjustment,no proposal,no proposal,Gutter and frame crop leave weak edge evidence.,manual review crop,unverified,pass
+53,WhatsApp Image 2026-12-16 at 5.49.00 PM (1).jpeg,no proposal,needs corner adjustment,needs corner adjustment,Proposal follows a hard shadow and loses lower-left content.,manual review crop,unverified,pass
+54,WhatsApp Image 2026-12-16 at 5.49.00 PM (2).jpeg,needs corner adjustment,needs corner adjustment,needs corner adjustment,Proposal trims the upper margin on a curved notebook page.,manual review crop,unverified,pass
+55,WhatsApp Image 2026-12-16 at 5.49.00 PM.jpeg,no proposal,needs corner adjustment,needs corner adjustment,The outline still includes part of the facing notebook page.,manual review crop,unverified,pass
+56,wj6c1da13tjh1.jpeg,needs corner adjustment,usable by visual review,usable by visual review,Usable outline of the dark sheet; dense overwritten ink remains difficult.,detected crop,unverified,pass

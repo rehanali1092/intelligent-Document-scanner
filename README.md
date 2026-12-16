@@ -1,6 +1,6 @@
 # IntelliScan
 
-IntelliScan is a local Flask app for preparing document scans. It uses classical Python, OpenCV and NumPy to detect page boundaries, correct perspective and produce colour, grayscale and black-and-white output.
+IntelliScan is a local Flask app for preparing document scans. It uses classical Python, OpenCV and NumPy to detect page boundaries, correct perspective and produce colour, grayscale, black-and-white and Black Ink output.
 
 ## Run
 
@@ -21,6 +21,8 @@ Use **Rotate Left** or **Rotate Right** after confirming a page to turn it 90° 
 Individual images and complete folders append to the current workspace. Folder files are imported in natural filename order. To reorder, drag a thumbnail in **Pages**, or use **Move Up** or **Move Down**. Page numbers follow the current order. **Remove** clears the selected page from the current workspace and keeps its source file.
 
 Choose a scan mode per page. The app saves the choice in the current browser tab, including across refreshes. Use **Export PDF** or **Download PNG** beneath a confirmed page's preview to save that page. Once all pages are confirmed, **Save All Images** saves numbered, full-resolution PNGs to a selected folder, and **Export All PDF** combines the scans in sidebar order. Both use each page's selected mode and corrected or enhanced version. When the browser lacks a writable folder picker, IntelliScan provides numbered PNG download links.
+
+**Black Ink** extracts the visible strokes from a corrected or enhanced page. It estimates the local paper brightness, then maps handwriting, printing and drawings to dark strokes on white. Choose **Colour** for the colour scan. In **Compare Page**, Black Ink appears beside the corrected colour version. Black Ink is available for PNG and PDF exports. Apply corners again if a scan saved before this update has no Black Ink option.
 
 ## Project layout
 

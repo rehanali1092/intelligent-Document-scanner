@@ -268,6 +268,31 @@ def black_white_scan(gray):
     return cv2.bitwise_and(local, global_mask)
 
 
+def black_ink_scan(gray):
+    """Render photographed ink on white paper using local background contrast."""
+    # A closing at native resolution protects thin pen strokes and also
+    # tracks hard shadow boundaries that a reduced image can blur.
+    short_side = min(gray.shape)
+    radius = min(35, max(2, round(short_side / 65)))
+    size = 2 * radius + 1
+    paper = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
+    smooth_paper = cv2.medianBlur(paper, 5)
+    paper = cv2.max(smooth_paper, gray)
+    residual = cv2.subtract(paper, gray)
+
+    # Use relative darkness so the same pen remains visible in a shadow.
+    contrast = cv2.divide(residual, cv2.max(paper, 48), scale=255)
+    smoothed = cv2.GaussianBlur(contrast, (3, 3), 0.65)
+    # A stronger stroke may be just one pixel wide. Keep its core while
+    # attenuating small variations in JPEG blocks and textured paper.
+    strength = cv2.addWeighted(contrast, .72, smoothed, .28, 0)
+    sample, _ = resize_to_max_dimension(strength, 600)
+    noise_floor = int(np.clip(np.percentile(sample, 60) + 5, 6, 24))
+    lookup = np.clip((np.arange(256, dtype=np.float32) - noise_floor) / 48, 0, 1)
+    lookup = np.rint(255 * (1 - lookup)).astype(np.uint8)
+    return cv2.LUT(strength, lookup)
+
+
 def compare_grayscale_methods(image):
     """Return grayscale outputs and weighted-versus-OpenCV error metrics."""
     outputs = {

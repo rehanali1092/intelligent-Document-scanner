@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from core.interpolation import resize_to_max_dimension
+from core.page_boundary import recover_boundary
 
 
 def order_corners(points):
@@ -234,6 +235,10 @@ def detect_document_proposed(image):
         best = _segment_faint_page(thumbnail)
         if best:
             edges = best.pop("edges")
+    recovered = recover_boundary(thumbnail, best.get("corners"), best.get("score", 0))
+    if recovered:
+        edges = recovered.pop("edges")
+        best = recovered
     if best:
         ratio = np.array([width / size[0], height / size[1]], dtype=np.float32)
         best["corners"] = (best["corners"] + 0.5) * ratio - 0.5

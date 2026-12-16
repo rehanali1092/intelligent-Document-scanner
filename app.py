@@ -17,20 +17,27 @@ from werkzeug.utils import secure_filename
 
 from core.document_detection import detect_document_proposed
 from core.interpolation import resize_to_max_dimension
-from core.preprocessing import black_white_scan, deskew_document, enhance_scan, grayscale_opencv, rectify_document
+from core.preprocessing import (
+    black_ink_scan,
+    black_white_scan,
+    deskew_document,
+    enhance_scan,
+    grayscale_opencv,
+    rectify_document,
+)
 from utils.image_io import SUPPORTED_FORMATS, load_image, save_image
 
 
 DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 DEFAULT_MAX_PIXELS = 20_000_000
-EXPORT_MODES = {"colour": "colour", "gray": "grayscale", "bw": "black-and-white"}
+EXPORT_MODES = {"colour": "colour", "gray": "grayscale", "bw": "black-and-white", "ink": "black-ink"}
 EXPORT_SCAN = re.compile(r"[0-9a-f]{32}_[0-9a-f]{32}_(?:manual|enhanced)\.png")
 
 
 def save_scan_modes(scan, scan_path):
     gray = grayscale_opencv(scan)
     urls = {"colour": url_for("media", folder="processed", filename=scan_path.name)}
-    for label, image in (("gray", gray), ("bw", black_white_scan(gray))):
+    for label, image in (("gray", gray), ("bw", black_white_scan(gray)), ("ink", black_ink_scan(gray))):
         path = scan_path.with_name(f"{scan_path.stem}_{label}.png")
         save_image(path, image, source_path=scan_path)
         urls[label] = url_for("media", folder="processed", filename=path.name)

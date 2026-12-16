@@ -143,8 +143,8 @@ function setupWorkspace() {
 
   const pageData = document.querySelector('#page-data');
   const pages = JSON.parse(pageData.textContent);
-  const modeLabels = {colour: 'Colour', gray: 'Grayscale', bw: 'Black & white'};
-  const modeNames = {colour: 'colour', gray: 'grayscale', bw: 'black-and-white'};
+  const modeLabels = {colour: 'Colour', gray: 'Grayscale', bw: 'Black & white', ink: 'Black Ink'};
+  const modeNames = {colour: 'colour', gray: 'grayscale', bw: 'black-and-white', ink: 'black-ink'};
   const workspaceKey = 'intelliscan.workspace.v2';
 
   function preparePage(page, restored = false) {
@@ -152,8 +152,7 @@ function setupWorkspace() {
     const right = page.width - 1;
     const bottom = page.height - 1;
     page.initialPoints = page.corners || [
-      [.1 * right, .1 * bottom], [.9 * right, .1 * bottom],
-      [.9 * right, .9 * bottom], [.1 * right, .9 * bottom],
+      [0, 0], [right, 0], [right, bottom], [0, bottom],
     ];
     if (restored) {
       page.busy = false;
@@ -306,7 +305,8 @@ function setupWorkspace() {
     feedback.classList.toggle('error', Boolean(page?.error || page?.correction_error || page?.applyError || page?.enhanceError));
     feedback.textContent = page?.workingOn || message
       || (page?.dirty ? 'Apply corners to update the corrected preview.' : '')
-      || (page && !page.scan_url ? 'Place the four points on the paper corners, then apply.' : '')
+      || (page?.original_url && !page.detection_found && !page.confirmed
+        ? 'No reliable outline found. Move the dashed guide to the paper corners, then select Apply Corners.' : '')
       || (page?.original_url && !page.confirmed ? 'Review the detected outline, then select Apply Corners to confirm.' : '');
     const canEdit = Boolean(page?.original_url && !page.busy && !confirmingAll);
     reset.disabled = !canEdit;
@@ -332,7 +332,7 @@ function setupWorkspace() {
   }
 
   function savedScanModes(page) {
-    return savedScanView(page) === 'enhanced' ? enhancedModes(page) : page.scan_modes;
+    return page && (savedScanView(page) === 'enhanced' ? enhancedModes(page) : page.scan_modes);
   }
 
   function renderGallery() {
@@ -413,17 +413,23 @@ function setupWorkspace() {
     const modes = enhancedModes(page);
     const comparing = page?.view === 'enhanced' && Boolean(modes);
     const url = comparing ? modes[page.mode] : corrected ? correctedSource(page) : page?.processed_url;
-    previewTitle.textContent = comparing ? 'Enhanced Preview' : corrected ? 'Corrected Preview' : 'Detection Preview';
+    previewTitle.textContent = comparing ? 'Enhanced Preview' : corrected ? 'Corrected Preview'
+      : page?.original_url && !page.detection_found ? 'Original Preview' : 'Detection Preview';
     originalTitle.textContent = comparing ? 'Corrected Scan' : 'Original Image';
     editor.toggleAttribute('hidden', comparing || !page?.original_url);
+    editor.classList.toggle('manual-guide', Boolean(page?.original_url && !page.detection_found && !page.confirmed));
     compareSource.hidden = !comparing;
     reset.hidden = apply.hidden = comparing;
     editCorners.hidden = !comparing;
-    if (comparing && compareSource.getAttribute('src') !== correctedSource(page)) compareSource.src = correctedSource(page);
+    if (comparing) {
+      const source = page.mode === 'ink' ? page.scan_modes.colour : correctedSource(page);
+      if (compareSource.getAttribute('src') !== source) compareSource.src = source;
+    }
     showDetection.disabled = !page?.processed_url;
     showCorrected.disabled = !page?.scan_url;
     showEnhanced.disabled = !modes;
     mode.disabled = !page?.scan_modes;
+    mode.options.namedItem('black-ink-mode').disabled = !savedScanModes(page)?.ink;
     mode.value = page?.mode || 'colour';
     showDetection.setAttribute('aria-pressed', String(!corrected && !comparing));
     showCorrected.setAttribute('aria-pressed', String(corrected));
