@@ -239,6 +239,10 @@ def detect_document_proposed(image):
     if recovered:
         edges = recovered.pop("edges")
         best = recovered
+    if best and cv2.contourArea(best["corners"]) < .19 * size[0] * size[1] and best["score"] < .80:
+        # A small, weak quadrilateral is often a diagram, text box or fold.
+        # Leave the full photo visible for manual corner placement.
+        best = {}
     if best:
         ratio = np.array([width / size[0], height / size[1]], dtype=np.float32)
         best["corners"] = (best["corners"] + 0.5) * ratio - 0.5
