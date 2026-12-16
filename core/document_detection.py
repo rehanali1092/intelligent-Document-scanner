@@ -50,40 +50,59 @@ def _page_score(corners, distance, colour, minimum_contrast=10):
         return None
     directions = sides / lengths[:, None]
     angles = np.abs(np.sum(directions * np.roll(directions, -1, axis=0), axis=1))
-    if max(angles) > 0.92:
+    opposite = -(directions[:2] * directions[2:]).sum(axis=1)
+    if max(angles) > 0.83 or opposite.min() < 0.69:
         return None
 
     height, width = distance.shape
-    if np.any(corners <= 1) or np.any(corners >= [width - 2, height - 2]):
-        return None
-    positions = corners[:, None] + sides[:, None] * np.linspace(0.12, 0.88, 32)[None, :, None]
+    bounds = np.array([width - 1, height - 1])
+    positions = corners[:, None] + sides[:, None] * np.linspace(0.10, 0.90, 32)[None, :, None]
     inward = np.column_stack((-directions[:, 1], directions[:, 0]))
-    offset = inward[:, None] * max(4, min(height, width) / 80)
+    offset = inward[:, None] * max(3, min(height, width) / 85)
     edge = np.rint(positions).astype(int)
-    inner = np.rint(positions + offset).astype(int)
+    inner = np.clip(np.rint(positions + offset).astype(int), 0, bounds)
     outer = np.rint(positions - offset).astype(int)
-    if np.any(outer < 0) or np.any(outer >= [width, height]):
+    visible = np.all((outer >= 0) & (outer <= bounds), axis=2)
+    # A close crop can hide the outside of one side. Require evidence
+    # along at least three sides and penalize any unobserved side.
+    counts = visible.sum(axis=1)
+    observed = counts >= 12
+    if np.count_nonzero(observed) < 3:
         return None
-    inner = np.clip(inner, [0, 0], [width-1, height-1])
+    outer = np.clip(outer, 0, bounds)
+    gap = distance[edge[:, :, 1], edge[:, :, 0]]
+    edge_tolerance = max(5, min(height, width) / 65)
+    weights = np.clip(1 - gap / edge_tolerance, 0, 1)
+    support = (weights * visible).sum(axis=1)[observed] / counts[observed]
+    if support.min() < 0.22 or support.mean() < 0.45:
+        return None
 
-    support = np.mean(distance[edge[:, :, 1], edge[:, :, 0]] <= 3, axis=1)
-    if support.min() < 0.50:
-        return None
     difference = colour[inner[:, :, 1], inner[:, :, 0]] - colour[outer[:, :, 1], outer[:, :, 0]]
-    # Compare wider bands as well so a thin frame does not win on edge strength alone.
-    far_inner = np.clip(np.rint(positions + 2.5 * offset).astype(int), [0, 0], [width-1, height-1])
-    far_outer = np.clip(np.rint(positions - 2.5 * offset).astype(int), [0, 0], [width-1, height-1])
+    far_inner = np.clip(np.rint(positions + 2.5 * offset).astype(int), 0, bounds)
+    far_outer = np.clip(np.rint(positions - 2.5 * offset).astype(int), 0, bounds)
     far_difference = colour[far_inner[:, :, 1], far_inner[:, :, 0]] - colour[far_outer[:, :, 1], far_outer[:, :, 0]]
-    contrast = np.minimum(np.median(np.linalg.norm(difference, axis=2), axis=1),
-                          np.median(np.linalg.norm(far_difference, axis=2), axis=1))
-    if contrast.mean() < minimum_contrast:
+    contrast = np.array([
+        min(np.median(np.linalg.norm(near[valid], axis=1)),
+            np.median(np.linalg.norm(far[valid], axis=1)))
+        for near, far, valid in zip(difference[observed], far_difference[observed], visible[observed])
+    ])
+    if contrast.mean() < minimum_contrast or np.count_nonzero(contrast >= 4) < observed.sum() - 1:
+        return None
+    # Real borders show a sustained change across the side. Alternating
+    # dark strokes and gaps can have high contrast but little net change.
+    coherent = np.array([
+        np.linalg.norm(np.median(far[valid], axis=0))
+        for far, valid in zip(far_difference[observed], visible[observed])
+    ])
+    if np.count_nonzero(coherent >= 5) < 2:
         return None
     area = cv2.contourArea(corners) / (width * height)
-    light_inside = np.clip(np.median(far_difference[:, :, 0]) / 35, 0, 1)
-    return float(0.34 * support.mean() + 0.12 * support.min()
-                 + 0.24 * np.minimum(contrast / 50, 1).mean()
-                 + 0.12 * (1 - angles.mean()) + 0.12 * min(area / 0.55, 1)
-                 + 0.06 * light_inside)
+    light_inside = np.clip(np.median(far_difference[:, :, 0][visible]) / 30, 0, 1)
+    return float(0.32 * support.mean() + 0.10 * support.min()
+                 + 0.16 * np.minimum(contrast / 40, 1).mean()
+                 + 0.06 * np.minimum(coherent / 25, 1).mean()
+                 + 0.13 * opposite.mean() + 0.15 * min(area / 0.68, 1)
+                 + 0.08 * light_inside - 0.09 * np.count_nonzero(~observed))
 
 
 def _best_page(masks, colour, minimum_score, minimum_contrast=10):
@@ -97,22 +116,26 @@ def _best_page(masks, colour, minimum_score, minimum_contrast=10):
                 continue
             hull = cv2.convexHull(contour)
             perimeter = cv2.arcLength(hull, True)
-            for tolerance in (0.012, 0.022, 0.035):
+            hull_area = cv2.contourArea(hull)
+            for tolerance in (0.012, 0.022, 0.035, 0.05, 0.065):
                 quad = cv2.approxPolyDP(hull, tolerance * perimeter, True)
                 if len(quad) != 4:
+                    continue
+                rectangularity = cv2.contourArea(quad) / hull_area
+                if rectangularity < 0.80:
                     continue
                 corners = order_corners(quad)
                 score = _page_score(corners, edge_distance, colour, minimum_contrast)
                 if score is not None and score > minimum_score:
                     minimum_score = score
                     best = dict(corners=corners, score=score,
-                                rectangularity=cv2.contourArea(quad) / cv2.contourArea(hull))
+                                rectangularity=rectangularity)
     return best
 
 
 def _segment_faint_page(image):
-    """Try foreground segmentation, then require four supported paper edges."""
-    small, scale = resize_to_max_dimension(image, 640)
+    """Try foreground segmentation and verify the result against paper edges."""
+    small, scale = resize_to_max_dimension(image, 320)
     height, width = small.shape[:2]
     if min(height, width) < 32:
         return {}
@@ -131,12 +154,13 @@ def _segment_faint_page(image):
     seeds[:, :5] = seeds[:, -5:] = cv2.GC_BGD
     background = np.zeros((1, 65), np.float64)
     foreground = np.zeros((1, 65), np.float64)
-    cv2.grabCut(small, seeds, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
+    cv2.grabCut(small, seeds, None, background, foreground, 1, cv2.GC_INIT_WITH_MASK)
     region = ((seeds & 1) * 255).astype(np.uint8)
     region = cv2.morphologyEx(region, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     colour = cv2.cvtColor(cv2.GaussianBlur(small, (5, 5), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
-    best = _best_page(((region, distance),), colour, minimum_score=0.70, minimum_contrast=4)
+    best = _best_page(((region, distance),), colour, minimum_score=0.60, minimum_contrast=5)
     if best:
+        best["edges"] = cv2.resize(edges, image.shape[1::-1], interpolation=cv2.INTER_NEAREST)
         best["corners"] = (best["corners"] + 0.5) / np.asarray(scale, dtype=np.float32) - 0.5
     return best
 
@@ -156,11 +180,10 @@ def detect_document_proposed(image):
     luminance_edges = cv2.Canny(light, 25, 75, L2gradient=True)
     chroma_edges = cv2.bitwise_or(cv2.Canny(a, 15, 45), cv2.Canny(b, 15, 45))
     edges = cv2.bitwise_or(luminance_edges, chroma_edges)
-    distance = cv2.distanceTransform(cv2.bitwise_not(edges), cv2.DIST_L2, 3)
     kernel = np.ones((5, 5), np.uint8)
     closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
-    _, regions = cv2.threshold(light, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-    result = {"corners": None, "method": "proposed", "edges": edges}
+    region_level, regions = cv2.threshold(light, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    result = {"corners": None, "method": "proposed"}
     colour = lab.astype(np.float32)
 
     # A light, low-chroma sheet can still form one region when a patterned background
@@ -174,25 +197,48 @@ def detect_document_proposed(image):
     paper_edges = cv2.bitwise_or(edges, faint_edges)
     paper_distance = cv2.distanceTransform(cv2.bitwise_not(paper_edges), cv2.DIST_L2, 3)
 
-    masks = ((closed, distance), (regions, distance), (paper, paper_distance))
-    best = _best_page(masks, colour, minimum_score=0.63)
+    closing_size = max(5, (min(size) // 35) | 1)
+    region_kernel = np.ones((closing_size, closing_size), np.uint8)
+    connected = cv2.morphologyEx(paper_edges, cv2.MORPH_CLOSE, region_kernel)
+    # One global Otsu cut can split a sheet across a cast shadow.
+    _, shadow_regions = cv2.threshold(light, max(0, region_level - 22), 255, cv2.THRESH_BINARY)
+    shadow_regions = cv2.morphologyEx(shadow_regions, cv2.MORPH_CLOSE, region_kernel)
+    neutral = np.clip(light - 3.5 * chroma, 0, 255).astype(np.uint8)
+    neutral_level, _ = cv2.threshold(neutral, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    neutral_masks = []
+    for adjustment in (-30, -15, 0, 15):
+        _, region = cv2.threshold(neutral, max(0, neutral_level + adjustment), 255, cv2.THRESH_BINARY)
+        region = cv2.morphologyEx(region, cv2.MORPH_OPEN, region_kernel)
+        region = cv2.morphologyEx(region, cv2.MORPH_CLOSE, region_kernel)
+        neutral_masks.append((region, paper_distance))
+    # Low-saturation paper can be darker than nearby white objects. Use
+    # chroma alone as another view when finding a connected region.
+    saturation = np.clip(chroma, 0, 255).astype(np.uint8)
+    _, low_chroma = cv2.threshold(saturation, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    low_chroma = cv2.morphologyEx(low_chroma, cv2.MORPH_OPEN, region_kernel)
+    low_chroma = cv2.morphologyEx(low_chroma, cv2.MORPH_CLOSE, region_kernel)
+    masks = ((closed, paper_distance), (low_chroma, paper_distance), (connected, paper_distance),
+             (regions, paper_distance), (shadow_regions, paper_distance), (paper, paper_distance), *neutral_masks)
+    best = _best_page(masks, colour, minimum_score=0.59, minimum_contrast=7)
+    edges = paper_edges
     if not best:
         # Local contrast can reveal a boundary that runs through a broad shadow.
         contrast = cv2.createCLAHE(clipLimit=2, tileGridSize=(8, 8)).apply(light)
         contrast_edges = cv2.bitwise_or(chroma_edges, cv2.Canny(contrast, 25, 70, L2gradient=True))
         contrast_distance = cv2.distanceTransform(cv2.bitwise_not(contrast_edges), cv2.DIST_L2, 3)
         contrast_mask = cv2.morphologyEx(contrast_edges, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-        best = _best_page(((contrast_mask, contrast_distance),), colour, minimum_score=0.75)
+        best = _best_page(((contrast_mask, contrast_distance),), colour, minimum_score=0.61)
         if best:
             edges = contrast_edges
     if not best:
         best = _segment_faint_page(thumbnail)
+        if best:
+            edges = best.pop("edges")
     if best:
         ratio = np.array([width / size[0], height / size[1]], dtype=np.float32)
         best["corners"] = (best["corners"] + 0.5) * ratio - 0.5
-        result.update(best, edges=edges)
-    if scale < 1:
-        result["edges"] = cv2.resize(edges, (width, height), interpolation=cv2.INTER_NEAREST)
+        result.update(best)
+    result["edges"] = cv2.resize(edges, (width, height), interpolation=cv2.INTER_NEAREST) if scale < 1 else edges
     return result
 
 

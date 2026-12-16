@@ -157,7 +157,7 @@ def deskew_document(image, max_pixels=20_000_000):
 
 def _paper_lightness(small):
     """Estimate the paper surface on a small lightness image."""
-    radius = max(1, round(min(small.shape) / 60))
+    radius = max(1, round(min(small.shape) / 42))
     size = 2 * radius + 1
     paper = cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((size, size), np.uint8))
     # Smooth the background estimate without spreading a sharp shadow boundary.
@@ -236,7 +236,10 @@ def enhance_scan(image):
     small, _ = resize_to_max_dimension(lab, 800)
     paper = _paper_lightness(small[:, :, 0])
     target = float(np.percentile(paper, 95))
-    lightness = _apply_lightness_gain(lab[:, :, 0], paper, target)
+    # Lift underexposed paper, with a separate target for colour sampling
+    # so the reference still comes from actual lit pixels in this scan.
+    bright_target = max(target, min(220, target * 1.28))
+    lightness = _apply_lightness_gain(lab[:, :, 0], paper, bright_target)
     _correct_shadow_colour(lab, small, paper, target)
     denoised = cv2.bilateralFilter(lightness, 5, 16, 2)
     balanced = cv2.addWeighted(lightness, 0.4, denoised, 0.6, 0)
@@ -256,9 +259,12 @@ def black_white_scan(gray):
     """Binarize an enhanced grayscale page with a local background threshold."""
     window = min(101, max(3, (min(gray.shape) // 20) | 1))
     local = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-                                  cv2.THRESH_BINARY, window, 8)
+                                  cv2.THRESH_BINARY, window, 7)
     # Keep the interiors of solid dark strokes that are wider than the local window.
-    _, global_mask = cv2.threshold(gray, 105, 255, cv2.THRESH_BINARY)
+    small, _ = resize_to_max_dimension(gray, 400)
+    paper = _paper_lightness(small)
+    dark_limit = min(105, round(float(np.percentile(paper, 10)) * 0.57))
+    _, global_mask = cv2.threshold(gray, dark_limit, 255, cv2.THRESH_BINARY)
     return cv2.bitwise_and(local, global_mask)
 
 
